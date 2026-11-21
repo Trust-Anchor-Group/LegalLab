@@ -1,0 +1,36 @@
+<contract archiveOpt="P3Y" archiveReq="P2Y" canActAsTemplate="true" duration="P1Y" id="CtScanProcedureRequest" visibility="CreatorAndParts" xmlns="urn:nf:iot:leg:sc:1.0">
+	<ProcedureRequest xmlns="https://cybercity.online/Schema/ClinicalIoTDemo.xsd">  </ProcedureRequest>
+	<role maxCount="1" minCount="1" name="Physician">
+		<description xml:lang="en">
+			<paragraph>
+				<text>Physician making the request of a CT Scan</text>
+			</paragraph>
+		</description>
+	</role>
+	<role canRevoke="true" maxCount="1" minCount="1" name="Patient">
+		<description xml:lang="en">
+			<paragraph>
+				<text>Patient to be examined</text>
+			</paragraph>
+		</description>
+	</role>
+	<parts>
+		<templateOnly />
+	</parts>
+	<humanReadableText xml:lang="en">
+		<section>
+			<header>
+				<text>Procedure Request</text>
+			</header>
+			<body>
+				<paragraph>
+					<text>This order contains a request for a </text>
+					<bold>
+						<text>CT Scan</text>
+					</bold>
+					<text>.</text>
+				</paragraph>
+			</body>
+		</section>
+	</humanReadableText>
+</contract>

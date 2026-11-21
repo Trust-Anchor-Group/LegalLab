@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Referral for urgent whole-body CT without contrast.
+  Standard: HL7 CDA Release 2 (C-CDA 3.0 Referral Note templates, versions as in package hl7.cda.us.ccda).
+  All persons, organizations and identifiers are FICTITIOUS.
+  OIDs under 2.16.840.1.113883.19 are the HL7 reserved example root.
+-->
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sdtc="urn:hl7-org:sdtc">
+  <realmCode code="US"/>
+  <typeId root="2.16.840.1.113883.1.3" extension="POCD_HD000040"/>
+  <templateId root="2.16.840.1.113883.10.20.22.1.1" extension="2024-05-01"/>
+  <templateId root="2.16.840.1.113883.10.20.22.1.14" extension="2024-05-01"/>
+  <id root="2.16.840.1.113883.19.4.1" extension="CTR-2025-000123"/>
+  <code code="57133-1" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Referral Note"/>
+  <title>Referral for Urgent Whole-Body CT (without contrast)</title>
+  <effectiveTime value="20251218093000-0500"/>
+  <confidentialityCode code="N" codeSystem="2.16.840.1.113883.5.25"/>
+  <languageCode code="en-US"/>
+  <setId root="2.16.840.1.113883.19.4.2" extension="CTR-2025-000123"/>
+  <versionNumber value="1"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5.1" extension="PAT-0000042"/>
+      <addr use="HP">
+        <streetAddressLine>12 Example Street</streetAddressLine>
+        <city>Sampletown</city>
+        <postalCode>00000</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="MC" value="tel:+00-000-000-0000"/>
+      <patient>
+        <name use="L">
+          <given>Alex</given>
+          <family>Testpatient</family>
+        </name>
+        <administrativeGenderCode code="F" codeSystem="2.16.840.1.113883.5.1" displayName="Female"/>
+        <birthTime value="19700101"/>
+        <maritalStatusCode nullFlavor="UNK"/>
+        <raceCode nullFlavor="UNK"/>
+        <ethnicGroupCode nullFlavor="UNK"/>
+        <languageCommunication>
+          <languageCode code="en"/>
+        </languageCommunication>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <author>
+    <time value="20251218093000-0500"/>
+    <assignedAuthor>
+      <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+      <addr use="WP">
+        <streetAddressLine>1 Clinic Road</streetAddressLine>
+        <city>Sampletown</city>
+        <postalCode>00000</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="WP" value="tel:+00-000-111-1111"/>
+      <assignedPerson>
+        <name>
+          <prefix>Dr.</prefix>
+          <given>Jordan</given>
+          <family>Fictionalis</family>
+        </name>
+      </assignedPerson>
+      <representedOrganization>
+        <id root="2.16.840.1.113883.19.7.1" extension="ORG-CLINIC-01"/>
+        <name>Sampletown General Practice</name>
+        <telecom use="WP" value="tel:+00-000-111-1111"/>
+        <addr use="WP">
+          <streetAddressLine>1 Clinic Road</streetAddressLine>
+          <city>Sampletown</city>
+          <postalCode>00000</postalCode>
+          <country>XX</country>
+        </addr>
+      </representedOrganization>
+    </assignedAuthor>
+  </author>
+  <custodian>
+    <assignedCustodian>
+      <representedCustodianOrganization>
+        <id root="2.16.840.1.113883.19.7.1" extension="ORG-CLINIC-01"/>
+        <name>Sampletown General Practice</name>
+        <telecom use="WP" value="tel:+00-000-111-1111"/>
+        <addr use="WP">
+          <streetAddressLine>1 Clinic Road</streetAddressLine>
+          <city>Sampletown</city>
+          <postalCode>00000</postalCode>
+          <country>XX</country>
+        </addr>
+      </representedCustodianOrganization>
+    </assignedCustodian>
+  </custodian>
+  <informationRecipient>
+    <intendedRecipient>
+      <id root="2.16.840.1.113883.19.7.2" extension="ORG-HOSP-RAD"/>
+      <addr use="WP">
+        <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+        <city>Fakecity</city>
+        <postalCode>99999</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="WP" value="tel:+00-000-222-2222"/>
+      <informationRecipient>
+        <name nullFlavor="UNK"/>
+      </informationRecipient>
+      <receivedOrganization>
+        <name>Imaginary University Hospital - Department of Radiology</name>
+        <telecom use="WP" value="tel:+00-000-222-2222"/>
+        <addr use="WP">
+          <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+          <city>Fakecity</city>
+          <postalCode>99999</postalCode>
+          <country>XX</country>
+        </addr>
+      </receivedOrganization>
+    </intendedRecipient>
+  </informationRecipient>
+  <legalAuthenticator>
+    <time value="20251218093000-0500"/>
+    <signatureCode code="S"/>
+    <assignedEntity>
+      <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+      <addr use="WP">
+        <streetAddressLine>1 Clinic Road</streetAddressLine>
+        <city>Sampletown</city>
+        <postalCode>00000</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="WP" value="tel:+00-000-111-1111"/>
+      <assignedPerson>
+        <name>
+          <prefix>Dr.</prefix>
+          <given>Jordan</given>
+          <family>Fictionalis</family>
+        </name>
+      </assignedPerson>
+    </assignedEntity>
+  </legalAuthenticator>
+  <inFulfillmentOf>
+    <order>
+      <id root="2.16.840.1.113883.19.8.1" extension="ORD-2025-55501"/>
+      <priorityCode code="UR" codeSystem="2.16.840.1.113883.5.7" displayName="Urgent"/>
+    </order>
+  </inFulfillmentOf>
+  <component>
+    <structuredBody>
+      <component>
+        <section>
+          <templateId root="1.3.6.1.4.1.19376.1.5.3.1.3.1" extension="2014-06-09"/>
+          <code code="42349-1" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Reason for referral (narrative)"/>
+          <title>Reason for Referral</title>
+          <text>
+            <paragraph>Diagnostic work-up of unexplained systemic symptoms: persistent fever, significant unintentional weight loss and widespread chronic pain. Urgent whole-body CT without contrast requested.</paragraph>
+          </text>
+        </section>
+      </component>
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.5.1" extension="2015-08-01"/>
+          <code code="11450-4" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Problem list - Reported"/>
+          <title>Problems / Presenting Symptoms</title>
+          <text>
+            <list>
+              <item ID="sym1">Fever, unspecified (ICD-10 R50.9)</item>
+              <item ID="sym2">Abnormal weight loss (ICD-10 R63.4)</item>
+              <item ID="sym3">Pain, unspecified - widespread, chronic (ICD-10 R52)</item>
+            </list>
+          </text>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.3" extension="2024-05-01"/>
+              <id root="2.16.840.1.113883.19.9.1" extension="PC-1"/>
+              <code code="CONC" codeSystem="2.16.840.1.113883.5.6"/>
+              <statusCode code="active"/>
+              <effectiveTime><low value="20251218"/></effectiveTime>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4" extension="2024-05-01"/>
+                  <id root="2.16.840.1.113883.19.9.2" extension="P-1"/>
+                  <code code="75325-1" codeSystem="2.16.840.1.113883.6.1" displayName="Symptom"/>
+                  <text><reference value="#sym1"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime><low nullFlavor="UNK"/></effectiveTime>
+                  <value xsi:type="CD" code="R50.9" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Fever, unspecified"/>
+                </observation>
+              </entryRelationship>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4" extension="2024-05-01"/>
+                  <id root="2.16.840.1.113883.19.9.2" extension="P-2"/>
+                  <code code="75325-1" codeSystem="2.16.840.1.113883.6.1" displayName="Symptom"/>
+                  <text><reference value="#sym2"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime><low nullFlavor="UNK"/></effectiveTime>
+                  <value xsi:type="CD" code="R63.4" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Abnormal weight loss"/>
+                </observation>
+              </entryRelationship>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4" extension="2024-05-01"/>
+                  <id root="2.16.840.1.113883.19.9.2" extension="P-3"/>
+                  <code code="75325-1" codeSystem="2.16.840.1.113883.6.1" displayName="Symptom"/>
+                  <text><reference value="#sym3"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime><low nullFlavor="UNK"/></effectiveTime>
+                  <value xsi:type="CD" code="R52" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Pain, unspecified"/>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+        </section>
+      </component>
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.6.1" extension="2015-08-01"/>
+          <code code="48765-2" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Allergies and adverse reactions Document"/>
+          <title>Allergies</title>
+          <text><paragraph ID="nka">No known allergies.</paragraph></text>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.30" extension="2015-08-01"/>
+              <id root="2.16.840.1.113883.19.9.3" extension="AC-1"/>
+              <code code="CONC" codeSystem="2.16.840.1.113883.5.6" displayName="Concern"/>
+              <text><reference value="#nka"/></text>
+              <statusCode code="active"/>
+              <effectiveTime><low value="20251218"/></effectiveTime>
+              <author>
+                <templateId root="2.16.840.1.113883.10.20.22.4.119"/>
+                <time value="20251218093000-0500"/>
+                <assignedAuthor>
+                  <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+                </assignedAuthor>
+              </author>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN" negationInd="true">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.7" extension="2014-06-09"/>
+                  <templateId root="2.16.840.1.113883.10.20.24.3.90" extension="2014-06-09"/>
+                  <id root="2.16.840.1.113883.19.9.3" extension="AO-1"/>
+                  <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4"/>
+                  <text><reference value="#nka"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime><low nullFlavor="UNK"/></effectiveTime>
+                  <value xsi:type="CD" code="419199007" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Allergy to substance (disorder)"/>
+                  <author>
+                    <templateId root="2.16.840.1.113883.10.20.22.4.119"/>
+                    <time value="20251218093000-0500"/>
+                    <assignedAuthor>
+                      <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+                    </assignedAuthor>
+                  </author>
+                  <participant typeCode="CSM">
+                    <participantRole classCode="MANU">
+                      <playingEntity classCode="MMAT">
+                        <code nullFlavor="NA"/>
+                      </playingEntity>
+                    </participantRole>
+                  </participant>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+        </section>
+      </component>
+      <component>
+        <section nullFlavor="NI">
+          <templateId root="2.16.840.1.113883.10.20.22.2.1.1" extension="2014-06-09"/>
+          <code code="10160-0" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="History of Medication use Narrative"/>
+          <title>Medications</title>
+          <text><paragraph>No current medications reported.</paragraph></text>
+        </section>
+      </component>
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.8"/>
+          <code code="51848-0" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Evaluation note"/>
+          <title>Assessment</title>
+          <text><paragraph>Unexplained systemic symptoms (persistent fever, significant unintentional weight loss, widespread chronic pain) requiring urgent whole-body imaging to search for an underlying cause.</paragraph></text>
+        </section>
+      </component>
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.10" extension="2014-06-09"/>
+          <code code="18776-5" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Plan of Care Note"/>
+          <title>Requested Procedure and Patient Instructions</title>
+          <text>
+            <table border="1">
+              <thead><tr><th>Procedure</th><th>Priority</th><th>Contrast</th><th>Appointment</th><th>Performing site</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td ID="proc1">CT Whole body (without contrast)</td>
+                  <td>Urgent</td>
+                  <td>None (without contrast)</td>
+                  <td>Monday, December 22, 2025, 09:00 (UTC-05:00)</td>
+                  <td>Imaginary University Hospital - Radiology, 100 Hospital Avenue, Fakecity</td>
+                </tr>
+              </tbody>
+            </table>
+            <paragraph>Patient instructions: present this document and an identity document at the Radiology reception of the hospital indicated above on Monday, December 22, 2025, at 08:45, fifteen minutes before the appointment. No contrast agent will be administered. Inform the staff of any possible pregnancy.</paragraph>
+          </text>
+          <entry>
+            <procedure classCode="PROC" moodCode="RQO">
+              <templateId root="2.16.840.1.113883.10.20.22.4.41" extension="2022-06-01"/>
+              <id root="2.16.840.1.113883.19.8.1" extension="ORD-2025-55501"/>
+              <code code="46305-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="CT Whole body">
+                <originalText><reference value="#proc1"/></originalText>
+              </code>
+              <statusCode code="active"/>
+              <effectiveTime value="20251222090000-0500"/>
+              <priorityCode code="UR" codeSystem="2.16.840.1.113883.5.7" displayName="Urgent"/>
+              <performer>
+                <assignedEntity>
+                  <id root="2.16.840.1.113883.19.7.2" extension="ORG-HOSP-RAD"/>
+                  <representedOrganization>
+                    <name>Imaginary University Hospital - Department of Radiology</name>
+                    <telecom use="WP" value="tel:+00-000-222-2222"/>
+                    <addr use="WP">
+                      <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+                      <city>Fakecity</city>
+                      <postalCode>99999</postalCode>
+                      <country>XX</country>
+                    </addr>
+                  </representedOrganization>
+                </assignedEntity>
+              </performer>
+              <entryRelationship typeCode="RSON">
+                <observation classCode="OBS" moodCode="EVN">
+                  <code code="75321-0" codeSystem="2.16.840.1.113883.6.1" displayName="Clinical finding"/>
+                  <statusCode code="completed"/>
+                  <value xsi:type="CD" code="R50.9" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Fever, unspecified"/>
+                </observation>
+              </entryRelationship>
+            </procedure>
+          </entry>
+        </section>
+      </component>
+    </structuredBody>
+  </component>
+</ClinicalDocument>

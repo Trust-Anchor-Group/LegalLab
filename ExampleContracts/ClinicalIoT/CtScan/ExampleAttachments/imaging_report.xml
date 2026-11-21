@@ -1,0 +1,727 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Imaging Report: urgent whole-body CT without contrast.
+  Standard: DICOM PS3.20 2026d Imaging Report (1.2.840.10008.9.1) on HL7 CDA Release 2.
+  Fulfils the contract referral note contract/contract.xml (CTR-2025-000123) and
+  FHIR ServiceRequest contract/servicerequest.xml (ORD-2025-55501).
+  Identifiers from contract/tools/linkage_ids.json.
+  All persons, organizations, findings and identifiers are FICTITIOUS.
+  Note: PS3.20 8.2.3 requires order/ps3-20:accessionNumber (namespace urn:dicom-org:ps3-20).
+  That extension element is not in the base CDA.xsd, so to keep schema validity the
+  Accession Number is carried as a second order/id (root = accession issuer OID).
+-->
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <realmCode code="US"/>
+  <typeId root="2.16.840.1.113883.1.3" extension="POCD_HD000040"/>
+  <!-- DICOM Imaging Report -->
+  <templateId root="1.2.840.10008.9.1"/>
+  <!-- General Header -->
+  <templateId root="1.2.840.10008.9.20"/>
+  <!-- Imaging Header -->
+  <templateId root="1.2.840.10008.9.21"/>
+  <id root="2.16.840.1.113883.19.4.3" extension="RPT-2025-000777"/>
+  <code code="18748-4" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Diagnostic imaging study"/>
+  <title>CT Whole Body without Contrast - Imaging Report</title>
+  <effectiveTime value="20251222143000-0500"/>
+  <confidentialityCode code="N" codeSystem="2.16.840.1.113883.5.25" codeSystemName="Confidentiality" displayName="Normal"/>
+  <languageCode code="en-US"/>
+  <setId root="2.16.840.1.113883.19.4.3" extension="RPT-2025-000777"/>
+  <versionNumber value="1"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5.1" extension="PAT-0000042"/>
+      <addr use="HP">
+        <streetAddressLine>12 Example Street</streetAddressLine>
+        <city>Sampletown</city>
+        <postalCode>00000</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="MC" value="tel:+00-000-000-0000"/>
+      <patient>
+        <name use="L">
+          <given>Alex</given>
+          <family>Testpatient</family>
+        </name>
+        <administrativeGenderCode code="F" codeSystem="2.16.840.1.113883.5.1" displayName="Female"/>
+        <birthTime value="19700101"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <author>
+    <time value="20251222143000-0500"/>
+    <assignedAuthor>
+      <id root="2.16.840.1.113883.19.6.1" extension="RAD-0451"/>
+      <addr use="WP">
+        <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+        <city>Fakecity</city>
+        <postalCode>99999</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="WP" value="tel:+00-000-222-2222"/>
+      <assignedPerson>
+        <name>
+          <prefix>Dr.</prefix>
+          <given>Morgan</given>
+          <family>Placeholder</family>
+        </name>
+      </assignedPerson>
+      <representedOrganization>
+        <id root="2.16.840.1.113883.19.7.2" extension="ORG-HOSP-RAD"/>
+        <name>Imaginary University Hospital - Department of Radiology</name>
+      </representedOrganization>
+    </assignedAuthor>
+  </author>
+  <custodian>
+    <assignedCustodian>
+      <representedCustodianOrganization>
+        <id root="2.16.840.1.113883.19.7.2" extension="ORG-HOSP-RAD"/>
+        <name>Imaginary University Hospital - Department of Radiology</name>
+        <telecom use="WP" value="tel:+00-000-222-2222"/>
+        <addr use="WP">
+          <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+          <city>Fakecity</city>
+          <postalCode>99999</postalCode>
+          <country>XX</country>
+        </addr>
+      </representedCustodianOrganization>
+    </assignedCustodian>
+  </custodian>
+  <informationRecipient>
+    <intendedRecipient classCode="ASSIGNED">
+      <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+      <informationRecipient>
+        <name>
+          <prefix>Dr.</prefix>
+          <given>Jordan</given>
+          <family>Fictionalis</family>
+        </name>
+      </informationRecipient>
+      <receivedOrganization>
+        <name>Sampletown General Practice</name>
+      </receivedOrganization>
+    </intendedRecipient>
+  </informationRecipient>
+  <legalAuthenticator>
+    <time value="20251222143000-0500"/>
+    <signatureCode code="S"/>
+    <assignedEntity>
+      <id root="2.16.840.1.113883.19.6.1" extension="RAD-0451"/>
+      <addr use="WP">
+        <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+        <city>Fakecity</city>
+        <postalCode>99999</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="WP" value="tel:+00-000-222-2222"/>
+      <assignedPerson>
+        <name>
+          <prefix>Dr.</prefix>
+          <given>Morgan</given>
+          <family>Placeholder</family>
+        </name>
+      </assignedPerson>
+    </assignedEntity>
+  </legalAuthenticator>
+  <!-- Referring physician (Imaging Header: participant REF / PROV) -->
+  <participant typeCode="REF">
+    <associatedEntity classCode="PROV">
+      <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+      <addr use="WP">
+        <streetAddressLine>1 Clinic Road</streetAddressLine>
+        <city>Sampletown</city>
+        <postalCode>00000</postalCode>
+        <country>XX</country>
+      </addr>
+      <telecom use="WP" value="tel:+00-000-111-1111"/>
+      <associatedPerson>
+        <name>
+          <prefix>Dr.</prefix>
+          <given>Jordan</given>
+          <family>Fictionalis</family>
+        </name>
+      </associatedPerson>
+    </associatedEntity>
+  </participant>
+  <!-- Order: placer order number (ServiceRequest) + DICOM Accession Number -->
+  <inFulfillmentOf>
+    <order>
+      <!-- Placer Order Number (0040,2016) = FHIR ServiceRequest identifier -->
+      <id root="2.16.840.1.113883.19.8.1" extension="ORD-2025-55501"/>
+      <!-- Accession Number (0008,0050); root = Issuer of Accession Number (0008,0051) -->
+      <id root="2.16.840.1.113883.19.8.2" extension="ACC-2025-90001"/>
+      <code code="46305-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="CT Whole body"/>
+      <priorityCode code="UR" codeSystem="2.16.840.1.113883.5.7" codeSystemName="ActPriority" displayName="urgent"/>
+    </order>
+  </inFulfillmentOf>
+  <documentationOf>
+    <serviceEvent classCode="ACT" moodCode="EVN">
+      <!-- Study Instance UID (0020,000D) -->
+      <id root="2.25.285771816981713271125082263602126334570"/>
+      <code code="46305-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="CT Whole body">
+        <!-- Modality (0008,0060) -->
+        <translation code="CT" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Computed Tomography"/>
+        <!-- Anatomic region -->
+        <translation code="38266002" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Entire body as a whole"/>
+      </code>
+      <effectiveTime>
+        <low value="20251222090300-0500"/>
+        <high value="20251222090600-0500"/>
+      </effectiveTime>
+      <performer typeCode="PRF">
+        <assignedEntity>
+          <id root="2.16.840.1.113883.19.6.1" extension="RAD-0451"/>
+          <assignedPerson>
+            <name>
+              <prefix>Dr.</prefix>
+              <given>Morgan</given>
+              <family>Placeholder</family>
+            </name>
+          </assignedPerson>
+        </assignedEntity>
+      </performer>
+      <performer typeCode="SPRF">
+        <assignedEntity>
+          <id nullFlavor="NI"/>
+          <assignedPerson>
+            <name>
+              <given>Casey</given>
+              <family>Sample</family>
+            </name>
+          </assignedPerson>
+        </assignedEntity>
+      </performer>
+    </serviceEvent>
+  </documentationOf>
+  <componentOf>
+    <encompassingEncounter>
+      <effectiveTime value="20251222090000-0500"/>
+      <location>
+        <healthCareFacility>
+          <id root="2.16.840.1.113883.19.7.2" extension="ORG-HOSP-RAD"/>
+          <location>
+            <name>Imaginary University Hospital</name>
+            <addr>
+              <streetAddressLine>100 Hospital Avenue</streetAddressLine>
+              <city>Fakecity</city>
+              <postalCode>99999</postalCode>
+              <country>XX</country>
+            </addr>
+          </location>
+          <serviceProviderOrganization>
+            <id root="2.16.840.1.113883.19.7.2" extension="ORG-HOSP-RAD"/>
+            <name>Imaginary University Hospital - Department of Radiology</name>
+          </serviceProviderOrganization>
+        </healthCareFacility>
+      </location>
+    </encompassingEncounter>
+  </componentOf>
+  <component>
+    <structuredBody>
+      <!-- ===================== Clinical Information ===================== -->
+      <component>
+        <section classCode="DOCSECT" moodCode="EVN">
+          <templateId root="1.2.840.10008.9.2"/>
+          <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-CI"/>
+          <code code="55752-0" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Clinical information"/>
+          <title>Clinical Information</title>
+          <text>55-year-old female referred for urgent whole-body CT without contrast for unexplained fever, abnormal weight loss and widespread chronic pain.</text>
+          <component>
+            <section classCode="DOCSECT" moodCode="EVN">
+              <templateId root="1.2.840.10008.9.7"/>
+              <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-REQ"/>
+              <code code="55115-0" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Requested imaging studies information Document"/>
+              <title>Request</title>
+              <text>
+                <paragraph>Requested procedure: CT Whole body without contrast (LOINC 46305-9), priority URGENT. Placer order ORD-2025-55501; Accession ACC-2025-90001; Requested Procedure RP-2025-0001; Scheduled Procedure Step SPS-2025-0001.</paragraph>
+                <paragraph><content ID="REQ-CONTRACT">Ordered under the contract referral note CTR-2025-000123 (CDA document id root 2.16.840.1.113883.19.4.1, extension CTR-2025-000123, LOINC 57133-1 Referral Note), issued 2025-12-18 by Dr. Jordan Fictionalis (DOC-7788).</content></paragraph>
+                <paragraph><content ID="REQ-FHIR">Electronic order: FHIR ServiceRequest identifier ORD-2025-55501 (system urn:oid:2.16.840.1.113883.19.8.1), fullUrl urn:uuid:7b1e2c3d-0001-4a5b-9c8d-000000000001, contained in FHIR Bundle CTR-2025-000123 (system urn:oid:2.16.840.1.113883.19.4.1).</content></paragraph>
+              </text>
+              <entry>
+                <act classCode="ACT" moodCode="EVN">
+                  <id root="2.16.840.1.113883.19.4.3.2" extension="RPT-2025-000777-REQREF"/>
+                  <code code="57133-1" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Referral Note"/>
+                  <text><reference value="#REQ-CONTRACT"/></text>
+                  <statusCode code="completed"/>
+                  <reference typeCode="REFR">
+                    <externalDocument classCode="DOCCLIN" moodCode="EVN">
+                      <id root="2.16.840.1.113883.19.4.1" extension="CTR-2025-000123"/>
+                      <code code="57133-1" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Referral Note"/>
+                      <setId root="2.16.840.1.113883.19.4.2" extension="CTR-2025-000123"/>
+                      <versionNumber value="1"/>
+                    </externalDocument>
+                  </reference>
+                </act>
+              </entry>
+            </section>
+          </component>
+          <component>
+            <section classCode="DOCSECT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.2.29"/>
+              <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-IND"/>
+              <code code="59768-2" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Procedure indications [Interpretation] Narrative"/>
+              <title>Procedure Indications</title>
+              <text>
+                <list>
+                  <item ID="IND1">Fever, unspecified (ICD-10-CM R50.9)</item>
+                  <item ID="IND2">Abnormal weight loss (ICD-10-CM R63.4)</item>
+                  <item ID="IND3">Pain, unspecified - widespread chronic pain (ICD-10-CM R52)</item>
+                </list>
+              </text>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+                  <id root="2.16.840.1.113883.19.4.3.3" extension="IND1"/>
+                  <code code="432678004" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Indication for procedure"/>
+                  <text><reference value="#IND1"/></text>
+                  <statusCode code="completed"/>
+                  <value xsi:type="CD" code="R50.9" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Fever, unspecified"/>
+                </observation>
+              </entry>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+                  <id root="2.16.840.1.113883.19.4.3.3" extension="IND2"/>
+                  <code code="432678004" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Indication for procedure"/>
+                  <text><reference value="#IND2"/></text>
+                  <statusCode code="completed"/>
+                  <value xsi:type="CD" code="R63.4" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Abnormal weight loss"/>
+                </observation>
+              </entry>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+                  <id root="2.16.840.1.113883.19.4.3.3" extension="IND3"/>
+                  <code code="432678004" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Indication for procedure"/>
+                  <text><reference value="#IND3"/></text>
+                  <statusCode code="completed"/>
+                  <value xsi:type="CD" code="R52" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Pain, unspecified"/>
+                </observation>
+              </entry>
+            </section>
+          </component>
+        </section>
+      </component>
+      <!-- ===================== Imaging Procedure Description ===================== -->
+      <component>
+        <section classCode="DOCSECT" moodCode="EVN">
+          <templateId root="1.2.840.10008.9.3"/>
+          <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-PROC"/>
+          <code code="55111-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Current imaging procedure descriptions Document"/>
+          <title>Imaging Procedure Description</title>
+          <text>
+            <paragraph><content ID="PROC1">CT whole body WITHOUT intravenous or oral contrast, performed 2025-12-22 09:03-09:06 (-0500) at Imaginary University Hospital on Fictitious Imaging Systems FIS-CT 128 (station IUH-CT01). Scout (localizer) followed by a single helical acquisition vertex to feet: 120 kV, mean 180 mA (max 300 mA, tube current modulation), rotation 0.5 s, pitch 1.0, collimation 128 x 0.6 mm (76.8 mm). Axial reconstructions 3.0 mm (series 2 "WB 3.0 mm axial"). No contrast agent administered. Technologist: Casey Sample.</content></paragraph>
+            <paragraph><content ID="IQ1">Image quality: diagnostic.</content></paragraph>
+          </text>
+          <entry>
+            <procedure classCode="PROC" moodCode="EVN">
+              <templateId root="1.2.840.10008.9.14"/>
+              <id root="2.16.840.1.113883.19.4.3.4" extension="PROC1"/>
+              <code code="46305-9" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="CT Whole body"/>
+              <text><reference value="#PROC1"/></text>
+              <effectiveTime>
+                <low value="20251222090300-0500"/>
+                <high value="20251222090600-0500"/>
+              </effectiveTime>
+              <methodCode code="CT" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Computed Tomography"/>
+              <targetSiteCode code="38266002" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Entire body as a whole"/>
+            </procedure>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <templateId root="1.2.840.10008.9.15"/>
+              <id root="2.16.840.1.113883.19.4.3.4" extension="IQ1"/>
+              <code code="111050" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Image Quality Assessment"/>
+              <text><reference value="#IQ1"/></text>
+              <statusCode code="completed"/>
+              <value xsi:type="CD" code="RID12" codeSystem="2.16.840.1.113883.6.256" codeSystemName="RADLEX" displayName="Diagnostic quality"/>
+            </observation>
+          </entry>
+          <!-- Radiation Exposure and Protection Information -->
+          <component>
+            <section classCode="DOCSECT" moodCode="EVN">
+              <templateId root="1.2.840.10008.9.8"/>
+              <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-RAD"/>
+              <code code="73569-6" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Radiation exposure and protection information [Description] Document Diagnostic imaging"/>
+              <title>Radiation Exposure and Protection Information</title>
+              <text>
+                <paragraph>Indication: unexplained fever, abnormal weight loss and widespread chronic pain (see Procedure Indications). Irradiation authorized by Dr. Morgan Placeholder (RAD-0451). Pregnancy status: <content ID="PREG1">not pregnant</content>.</paragraph>
+                <table ID="DOSE">
+                  <caption>CT dose summary (from X-Ray Radiation Dose SR, series 900)</caption>
+                  <thead><tr styleCode="Bold"><th>Quantity</th><th>Value</th><th>Phantom</th></tr></thead>
+                  <tbody>
+                  <tr ID="DOSE-CTDI"><td>Mean CTDIvol (helical acquisition)</td><td>7.2 mGy</td><td>IEC 320 mm body</td></tr>
+                  <tr ID="DOSE-DLP"><td>DLP total</td><td>1224 mGy.cm</td><td>IEC 320 mm body</td></tr>
+                  </tbody>
+                </table>
+                <paragraph>Detailed dose record: X-Ray Radiation Dose SR, SOP Instance UID 2.25.153540490764986785477619883201703090986 (SOP Class 1.2.840.10008.5.1.4.1.1.88.67).</paragraph>
+              </text>
+              <entry>
+                <procedure classCode="PROC" moodCode="EVN">
+                  <code code="121290" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Patient exposure to ionizing radiation"/>
+                  <participant typeCode="RESP">
+                    <participantRole>
+                      <id root="2.16.840.1.113883.19.6.1" extension="RAD-0451"/>
+                      <code code="113850" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Irradiation Authorizing"/>
+                      <playingEntity>
+                        <name>
+                          <prefix>Dr.</prefix>
+                          <given>Morgan</given>
+                          <family>Placeholder</family>
+                        </name>
+                      </playingEntity>
+                    </participantRole>
+                  </participant>
+                </procedure>
+              </entry>
+              <entry>
+                <observation classCode="DGIMG" moodCode="EVN">
+                  <templateId root="1.2.840.10008.9.18"/>
+                  <id root="2.25.153540490764986785477619883201703090986"/>
+                  <code code="1.2.840.10008.5.1.4.1.1.88.67" codeSystem="1.2.840.10008.2.6.1" codeSystemName="DCMUID" displayName="X-Ray Radiation Dose SR Storage"/>
+                  <text mediaType="application/dicom">
+                    <reference value="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.286030140725928519804529793842113522876&amp;objectUID=2.25.153540490764986785477619883201703090986&amp;contentType=application/dicom"/>
+                  </text>
+                </observation>
+              </entry>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+                  <id root="2.16.840.1.113883.19.4.3.5" extension="PREG1"/>
+                  <code code="364320009" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Pregnancy observable"/>
+                  <text><reference value="#PREG1"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime value="20251222085500-0500"/>
+                  <value xsi:type="CD" code="60001007" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Not pregnant"/>
+                </observation>
+              </entry>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+                  <id root="2.16.840.1.113883.19.4.3.5" extension="RADIND1"/>
+                  <code code="432678004" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Indication for procedure"/>
+                  <text><reference value="#IND1"/></text>
+                  <statusCode code="completed"/>
+                  <value xsi:type="CD" code="R50.9" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Fever, unspecified"/>
+                </observation>
+              </entry>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.14"/>
+                  <id root="2.16.840.1.113883.19.4.3.5" extension="DOSE-CTDI"/>
+                  <code code="113830" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Mean CTDIvol"/>
+                  <text><reference value="#DOSE-CTDI"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime value="20251222090500-0500"/>
+                  <value xsi:type="PQ" value="7.2" unit="mGy"/>
+                </observation>
+              </entry>
+              <entry>
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.14"/>
+                  <id root="2.16.840.1.113883.19.4.3.5" extension="DOSE-DLP"/>
+                  <code code="113838" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="DLP"/>
+                  <text><reference value="#DOSE-DLP"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime value="20251222090500-0500"/>
+                  <value xsi:type="PQ" value="1224" unit="mGy.cm"/>
+                </observation>
+              </entry>
+            </section>
+          </component>
+          <!-- DICOM Object Catalog -->
+          <component>
+            <section classCode="DOCSECT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.6.1.1"/>
+              <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-DOC"/>
+              <code code="121181" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="DICOM Object Catalog"/>
+              <title>DICOM Object Catalog</title>
+              <text>
+                <list>
+                  <item>Study 2.25.285771816981713271125082263602126334570 (ST-90001, CT Whole body without contrast, 2025-12-22 09:03)
+                    <list>
+                      <item>Series 2 (CT) 2.25.332047109935119059179375905413214973984 "WB 3.0 mm axial": CT Image Storage <linkHtml href="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.332047109935119059179375905413214973984&amp;objectUID=2.25.306482718409769551760024839990426378251&amp;contentType=application/dicom">2.25.306482718409769551760024839990426378251</linkHtml></item>
+                      <item>Series 900 (SR) 2.25.286030140725928519804529793842113522876: X-Ray Radiation Dose SR Storage <linkHtml href="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.286030140725928519804529793842113522876&amp;objectUID=2.25.153540490764986785477619883201703090986&amp;contentType=application/dicom">2.25.153540490764986785477619883201703090986</linkHtml></item>
+                    </list>
+                  </item>
+                </list>
+              </text>
+              <entry>
+                <act classCode="ACT" moodCode="EVN">
+                  <templateId root="1.2.840.10008.9.16"/>
+                  <templateId root="2.16.840.1.113883.10.20.6.2.6"/>
+                  <id root="2.25.285771816981713271125082263602126334570"/>
+                  <code code="113014" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Study"/>
+                  <effectiveTime value="20251222090300-0500"/>
+                  <entryRelationship typeCode="COMP">
+                    <act classCode="ACT" moodCode="EVN">
+                      <templateId root="1.2.840.10008.9.17"/>
+                      <id root="2.25.332047109935119059179375905413214973984"/>
+                      <code code="113015" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Series">
+                        <qualifier>
+                          <name code="121139" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Modality"/>
+                          <value code="CT" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Computed Tomography"/>
+                        </qualifier>
+                      </code>
+                      <text>WB 3.0 mm axial</text>
+                      <entryRelationship typeCode="COMP">
+                        <observation classCode="DGIMG" moodCode="EVN">
+                          <templateId root="1.2.840.10008.9.18"/>
+                          <id root="2.25.306482718409769551760024839990426378251"/>
+                          <code code="1.2.840.10008.5.1.4.1.1.2" codeSystem="1.2.840.10008.2.6.1" codeSystemName="DCMUID" displayName="CT Image Storage"/>
+                          <text mediaType="application/dicom">
+                            <reference value="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.332047109935119059179375905413214973984&amp;objectUID=2.25.306482718409769551760024839990426378251&amp;contentType=application/dicom"/>
+                          </text>
+                        </observation>
+                      </entryRelationship>
+                    </act>
+                  </entryRelationship>
+                  <entryRelationship typeCode="COMP">
+                    <act classCode="ACT" moodCode="EVN">
+                      <templateId root="1.2.840.10008.9.17"/>
+                      <id root="2.25.286030140725928519804529793842113522876"/>
+                      <code code="113015" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Series">
+                        <qualifier>
+                          <name code="121139" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Modality"/>
+                          <value code="SR" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="SR Document"/>
+                        </qualifier>
+                      </code>
+                      <text>Radiation Dose Report</text>
+                      <entryRelationship typeCode="COMP">
+                        <observation classCode="DGIMG" moodCode="EVN">
+                          <templateId root="1.2.840.10008.9.18"/>
+                          <id root="2.25.153540490764986785477619883201703090986"/>
+                          <code code="1.2.840.10008.5.1.4.1.1.88.67" codeSystem="1.2.840.10008.2.6.1" codeSystemName="DCMUID" displayName="X-Ray Radiation Dose SR Storage"/>
+                          <text mediaType="application/dicom">
+                            <reference value="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.286030140725928519804529793842113522876&amp;objectUID=2.25.153540490764986785477619883201703090986&amp;contentType=application/dicom"/>
+                          </text>
+                        </observation>
+                      </entryRelationship>
+                    </act>
+                  </entryRelationship>
+                </act>
+              </entry>
+            </section>
+          </component>
+        </section>
+      </component>
+      <!-- ===================== Findings ===================== -->
+      <component>
+        <section classCode="DOCSECT" moodCode="EVN">
+          <templateId root="2.16.840.1.113883.10.20.6.1.2"/>
+          <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-FND"/>
+          <code code="59776-5" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Procedure findings Narrative"/>
+          <title>Findings</title>
+          <text>
+            <paragraph><content ID="FND-LN" styleCode="Bold">Multiple enlarged lymph nodes in the mediastinum, both axillae and the retroperitoneum. The largest is a retroperitoneal (para-aortic) nodal conglomerate measuring <content ID="FND-LN-SIZE">approximately 3.2 cm in short axis</content>.</content> Reference image: <linkHtml href="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.332047109935119059179375905413214973984&amp;objectUID=2.25.306482718409769551760024839990426378251&amp;contentType=application/dicom">Series 2, WB 3.0 mm axial</linkHtml>.</paragraph>
+            <paragraph><content ID="FND-SPL" styleCode="Bold">Moderate splenomegaly, craniocaudal length <content ID="FND-SPL-SIZE">16 cm</content>.</content></paragraph>
+            <paragraph><content ID="FND-BONE">No focal osseous lesion.</content></paragraph>
+            <paragraph><content ID="FND-LUNG">No pulmonary consolidation.</content></paragraph>
+            <paragraph><content ID="FND-FLUID">No free fluid.</content></paragraph>
+            <paragraph>Evaluation of solid organs and vessels is limited by the absence of intravenous contrast.</paragraph>
+          </text>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+              <id root="2.16.840.1.113883.19.4.3.6" extension="FND-LN"/>
+              <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode" displayName="Assertion"/>
+              <text><reference value="#FND-LN"/></text>
+              <statusCode code="completed"/>
+              <effectiveTime value="20251222090500-0500"/>
+              <value xsi:type="CD" code="R59.1" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Generalized enlarged lymph nodes"/>
+              <interpretationCode code="A" codeSystem="2.16.840.1.113883.5.83" codeSystemName="ObservationInterpretation" displayName="Abnormal"/>
+              <entryRelationship typeCode="SPRT">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.14"/>
+                  <id root="2.16.840.1.113883.19.4.3.6" extension="FND-LN-SIZE"/>
+                  <code code="103340004" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Short axis"/>
+                  <text><reference value="#FND-LN-SIZE"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime value="20251222090500-0500"/>
+                  <value xsi:type="PQ" value="3.2" unit="cm"/>
+                  <targetSiteCode code="47109002" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Retroperitoneal lymph node structure"/>
+                  <entryRelationship typeCode="SPRT">
+                    <observation classCode="DGIMG" moodCode="EVN">
+                      <templateId root="1.2.840.10008.9.18"/>
+                      <id root="2.25.306482718409769551760024839990426378251"/>
+                      <code code="1.2.840.10008.5.1.4.1.1.2" codeSystem="1.2.840.10008.2.6.1" codeSystemName="DCMUID" displayName="CT Image Storage"/>
+                      <text mediaType="application/dicom">
+                        <reference value="https://pacs.example.invalid/wado?requestType=WADO&amp;studyUID=2.25.285771816981713271125082263602126334570&amp;seriesUID=2.25.332047109935119059179375905413214973984&amp;objectUID=2.25.306482718409769551760024839990426378251&amp;contentType=application/dicom"/>
+                      </text>
+                      <entryRelationship typeCode="RSON">
+                        <observation classCode="OBS" moodCode="EVN">
+                          <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode"/>
+                          <value xsi:type="CD" code="121112" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Source of Measurement"/>
+                        </observation>
+                      </entryRelationship>
+                    </observation>
+                  </entryRelationship>
+                </observation>
+              </entryRelationship>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+              <id root="2.16.840.1.113883.19.4.3.6" extension="FND-SPL"/>
+              <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode" displayName="Assertion"/>
+              <text><reference value="#FND-SPL"/></text>
+              <statusCode code="completed"/>
+              <effectiveTime value="20251222090500-0500"/>
+              <value xsi:type="CD" code="R16.1" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Splenomegaly, not elsewhere classified"/>
+              <interpretationCode code="A" codeSystem="2.16.840.1.113883.5.83" codeSystemName="ObservationInterpretation" displayName="Abnormal"/>
+              <entryRelationship typeCode="SPRT">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.6.2.14"/>
+                  <id root="2.16.840.1.113883.19.4.3.6" extension="FND-SPL-SIZE"/>
+                  <code code="410668003" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Length"/>
+                  <text><reference value="#FND-SPL-SIZE"/></text>
+                  <statusCode code="completed"/>
+                  <effectiveTime value="20251222090500-0500"/>
+                  <value xsi:type="PQ" value="16" unit="cm"/>
+                  <targetSiteCode code="78961009" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Splenic structure"/>
+                </observation>
+              </entryRelationship>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN" negationInd="true">
+              <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+              <id root="2.16.840.1.113883.19.4.3.6" extension="FND-LUNG"/>
+              <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode" displayName="Assertion"/>
+              <text><reference value="#FND-LUNG"/></text>
+              <statusCode code="completed"/>
+              <value xsi:type="CD" code="95436008" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Lung consolidation"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN" negationInd="true">
+              <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+              <id root="2.16.840.1.113883.19.4.3.6" extension="FND-FLUID"/>
+              <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode" displayName="Assertion"/>
+              <text><reference value="#FND-FLUID"/></text>
+              <statusCode code="completed"/>
+              <value xsi:type="CD" code="389026000" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Ascites"/>
+            </observation>
+          </entry>
+        </section>
+      </component>
+      <!-- ===================== Impression ===================== -->
+      <component>
+        <section classCode="DOCSECT" moodCode="EVN">
+          <templateId root="1.2.840.10008.9.5"/>
+          <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-IMP"/>
+          <code code="19005-8" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Radiology Imaging study [Impression] (narrative)"/>
+          <title>Impression</title>
+          <text>
+            <list listType="ordered">
+              <item><content ID="IMP1" styleCode="Bold">Generalized lymphadenopathy (mediastinal, bilateral axillary, retroperitoneal; largest 3.2 cm short axis) with moderate splenomegaly (16 cm), suspicious for a lymphoproliferative disorder.</content> See <linkHtml href="#FND-LN">lymph node findings</linkHtml> and <linkHtml href="#FND-SPL">spleen findings</linkHtml>.</item>
+              <item>No focal bone lesion, pulmonary consolidation or free fluid.</item>
+            </list>
+          </text>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+              <id root="2.16.840.1.113883.19.4.3.7" extension="IMP1-LN"/>
+              <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode" displayName="Assertion"/>
+              <text><reference value="#IMP1"/></text>
+              <statusCode code="completed"/>
+              <effectiveTime value="20251222143000-0500"/>
+              <value xsi:type="CD" code="R59.1" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Generalized enlarged lymph nodes"/>
+              <interpretationCode code="A" codeSystem="2.16.840.1.113883.5.83" codeSystemName="ObservationInterpretation" displayName="Abnormal"/>
+            </observation>
+          </entry>
+          <entry>
+            <observation classCode="OBS" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.6.2.13"/>
+              <id root="2.16.840.1.113883.19.4.3.7" extension="IMP1-SPL"/>
+              <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4" codeSystemName="ActCode" displayName="Assertion"/>
+              <text><reference value="#IMP1"/></text>
+              <statusCode code="completed"/>
+              <effectiveTime value="20251222143000-0500"/>
+              <value xsi:type="CD" code="R16.1" codeSystem="2.16.840.1.113883.6.90" codeSystemName="ICD-10-CM" displayName="Splenomegaly, not elsewhere classified"/>
+              <interpretationCode code="A" codeSystem="2.16.840.1.113883.5.83" codeSystemName="ObservationInterpretation" displayName="Abnormal"/>
+            </observation>
+          </entry>
+          <!-- Communication of Actionable Findings -->
+          <component>
+            <section classCode="DOCSECT" moodCode="EVN">
+              <templateId root="1.2.840.10008.9.11"/>
+              <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-COM"/>
+              <code code="73568-8" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Communication of critical results [Description] Document"/>
+              <title>Communication of Actionable Findings</title>
+              <text>
+                <content ID="COM1">Discussed by telephone by Dr. Morgan Placeholder (radiologist) to Dr. Jordan Fictionalis (referring physician, tel +00-000-111-1111) on 2025-12-22 at 14:20 (-0500): <linkHtml href="#IMP1">generalized lymphadenopathy with splenomegaly suspicious for lymphoproliferative disorder</linkHtml> and recommendation for contrast-enhanced PET/CT and tissue sampling. Referring physician acknowledged (read-back).</content>
+              </text>
+              <entry>
+                <act classCode="ACT" moodCode="EVN">
+                  <code code="121291" codeSystem="1.2.840.10008.2.16.4" codeSystemName="DCM" displayName="Results communicated"/>
+                  <text><reference value="#COM1"/></text>
+                  <effectiveTime value="20251222142000-0500"/>
+                  <performer>
+                    <assignedEntity>
+                      <id root="2.16.840.1.113883.19.6.1" extension="RAD-0451"/>
+                      <assignedPerson>
+                        <name>
+                          <prefix>Dr.</prefix>
+                          <given>Morgan</given>
+                          <family>Placeholder</family>
+                        </name>
+                      </assignedPerson>
+                    </assignedEntity>
+                  </performer>
+                  <participant typeCode="NOT">
+                    <participantRole>
+                      <id root="2.16.840.1.113883.19.6.1" extension="DOC-7788"/>
+                      <telecom use="WP" value="tel:+00-000-111-1111"/>
+                      <playingEntity>
+                        <name>
+                          <prefix>Dr.</prefix>
+                          <given>Jordan</given>
+                          <family>Fictionalis</family>
+                        </name>
+                      </playingEntity>
+                    </participantRole>
+                  </participant>
+                </act>
+              </entry>
+            </section>
+          </component>
+          <!-- Recommendation -->
+          <component>
+            <section classCode="DOCSECT" moodCode="EVN">
+              <templateId root="1.2.840.10008.9.12"/>
+              <id root="2.16.840.1.113883.19.4.3.1" extension="RPT-2025-000777-REC"/>
+              <code code="18783-1" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="Radiology Study recommendation (narrative)"/>
+              <title>Recommendation</title>
+              <text>
+                <list>
+                  <item><content ID="REC1">Contrast-enhanced 18F-FDG PET/CT for staging and biopsy targeting.</content></item>
+                  <item><content ID="REC2">Tissue sampling (preferably excisional or core biopsy of an accessible enlarged lymph node).</content></item>
+                </list>
+              </text>
+              <entry>
+                <procedure classCode="PROC" moodCode="PRP">
+                  <code code="82806-1" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="PET+CT Guidance for localization of tumor of Whole body-- W 18F-FDG IV and W contrast IV"/>
+                  <text><reference value="#REC1"/></text>
+                  <effectiveTime>
+                    <high value="20260105"/>
+                  </effectiveTime>
+                </procedure>
+              </entry>
+              <entry>
+                <procedure classCode="PROC" moodCode="PRP">
+                  <code code="86273004" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Biopsy"/>
+                  <text><reference value="#REC2"/></text>
+                  <effectiveTime>
+                    <high value="20260105"/>
+                  </effectiveTime>
+                  <targetSiteCode code="59441001" codeSystem="2.16.840.1.113883.6.96" codeSystemName="SNOMED CT" displayName="Structure of lymph node"/>
+                </procedure>
+              </entry>
+            </section>
+          </component>
+        </section>
+      </component>
+    </structuredBody>
+  </component>
+</ClinicalDocument>

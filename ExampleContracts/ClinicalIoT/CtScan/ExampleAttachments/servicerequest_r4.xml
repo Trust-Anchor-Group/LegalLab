@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  FHIR R4 (4.0.1) Bundle - US Core profiled version of servicerequest.xml (FHIR R5).
+  Same ServiceRequest as contract.xml (CDA Referral Note) and the DICOM artifacts.
+  All persons, organizations and identifiers are FICTITIOUS.
+-->
+<Bundle xmlns="http://hl7.org/fhir">
+  <identifier>
+    <system value="urn:oid:2.16.840.1.113883.19.4.1"/>
+    <value value="CTR-2025-000123"/>
+  </identifier>
+  <type value="collection"/>
+  <timestamp value="2025-12-18T09:30:00-05:00"/>
+  <entry>
+    <fullUrl value="urn:uuid:7b1e2c3d-0001-4a5b-9c8d-000000000001"/>
+    <resource>
+      <ServiceRequest>
+        <meta>
+          <profile value="http://hl7.org/fhir/us/core/StructureDefinition/us-core-servicerequest"/>
+        </meta>
+        <text>
+          <status value="generated"/>
+          <div xmlns="http://www.w3.org/1999/xhtml">Urgent CT Whole body without contrast for Alex Testpatient, Monday 2025-12-22 09:00 (UTC-05:00), Imaginary University Hospital - Radiology. Order ORD-2025-55501, accession ACC-2025-90001.</div>
+        </text>
+        <identifier>
+          <type>
+            <coding>
+              <system value="http://terminology.hl7.org/CodeSystem/v2-0203"/>
+              <code value="PLAC"/>
+              <display value="Placer Identifier"/>
+            </coding>
+          </type>
+          <system value="urn:oid:2.16.840.1.113883.19.8.1"/>
+          <value value="ORD-2025-55501"/>
+        </identifier>
+        <identifier>
+          <type>
+            <coding>
+              <system value="http://terminology.hl7.org/CodeSystem/v2-0203"/>
+              <code value="ACSN"/>
+              <display value="Accession ID"/>
+            </coding>
+          </type>
+          <system value="urn:oid:2.16.840.1.113883.19.8.2"/>
+          <value value="ACC-2025-90001"/>
+        </identifier>
+        <status value="active"/>
+        <intent value="order"/>
+        <category>
+          <coding>
+            <system value="http://snomed.info/sct"/>
+            <code value="363679005"/>
+            <display value="Imaging"/>
+          </coding>
+        </category>
+        <priority value="urgent"/>
+        <code>
+          <coding>
+            <system value="http://loinc.org"/>
+            <code value="46305-9"/>
+            <display value="CT Whole body"/>
+          </coding>
+          <text value="CT Whole body (without contrast)"/>
+        </code>
+        <orderDetail>
+          <text value="Without contrast agent"/>
+        </orderDetail>
+        <subject>
+          <reference value="urn:uuid:7b1e2c3d-0002-4a5b-9c8d-000000000002"/>
+          <display value="Alex Testpatient"/>
+        </subject>
+        <occurrenceDateTime value="2025-12-22T09:00:00-05:00"/>
+        <authoredOn value="2025-12-18T09:30:00-05:00"/>
+        <requester>
+          <reference value="urn:uuid:7b1e2c3d-0003-4a5b-9c8d-000000000003"/>
+          <display value="Dr. Jordan Fictionalis"/>
+        </requester>
+        <performer>
+          <reference value="urn:uuid:7b1e2c3d-0005-4a5b-9c8d-000000000005"/>
+          <display value="Imaginary University Hospital - Department of Radiology"/>
+        </performer>
+        <reasonCode>
+          <coding>
+            <system value="http://hl7.org/fhir/sid/icd-10-cm"/>
+            <code value="R50.9"/>
+            <display value="Fever, unspecified"/>
+          </coding>
+        </reasonCode>
+        <reasonCode>
+          <coding>
+            <system value="http://hl7.org/fhir/sid/icd-10-cm"/>
+            <code value="R63.4"/>
+            <display value="Abnormal weight loss"/>
+          </coding>
+        </reasonCode>
+        <reasonCode>
+          <coding>
+            <system value="http://hl7.org/fhir/sid/icd-10-cm"/>
+            <code value="R52"/>
+            <display value="Pain, unspecified"/>
+          </coding>
+          <text value="Widespread chronic pain"/>
+        </reasonCode>
+        <note>
+          <text value="Diagnostic work-up of unexplained systemic symptoms: persistent fever, significant unintentional weight loss and widespread chronic pain. No contrast agent. No known allergies; no current medications. Referral contract CDA CTR-2025-000123."/>
+        </note>
+        <patientInstruction value="Present this document and an identity document at the Radiology reception of Imaginary University Hospital, 100 Hospital Avenue, Fakecity, on Monday, December 22, 2025, at 08:45 (15 minutes before the appointment). No contrast agent will be administered. Inform the staff of any possible pregnancy."/>
+      </ServiceRequest>
+    </resource>
+  </entry>
+  <entry>
+    <fullUrl value="urn:uuid:7b1e2c3d-0002-4a5b-9c8d-000000000002"/>
+    <resource>
+      <Patient>
+        <meta>
+          <profile value="http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient"/>
+        </meta>
+        <text>
+          <status value="generated"/>
+          <div xmlns="http://www.w3.org/1999/xhtml">Alex Testpatient, female, born 1970-01-01, MRN PAT-0000042 (fictitious)</div>
+        </text>
+        <identifier>
+          <system value="urn:oid:2.16.840.1.113883.19.5.1"/>
+          <value value="PAT-0000042"/>
+        </identifier>
+        <name>
+          <use value="official"/>
+          <family value="Testpatient"/>
+          <given value="Alex"/>
+        </name>
+        <telecom>
+          <system value="phone"/>
+          <value value="+00-000-000-0000"/>
+          <use value="mobile"/>
+        </telecom>
+        <gender value="female"/>
+        <birthDate value="1970-01-01"/>
+        <address>
+          <use value="home"/>
+          <line value="12 Example Street"/>
+          <city value="Sampletown"/>
+          <postalCode value="00000"/>
+          <country value="XX"/>
+        </address>
+      </Patient>
+    </resource>
+  </entry>
+  <entry>
+    <fullUrl value="urn:uuid:7b1e2c3d-0003-4a5b-9c8d-000000000003"/>
+    <resource>
+      <Practitioner>
+        <meta>
+          <profile value="http://hl7.org/fhir/us/core/StructureDefinition/us-core-practitioner"/>
+        </meta>
+        <text>
+          <status value="generated"/>
+          <div xmlns="http://www.w3.org/1999/xhtml">Dr. Jordan Fictionalis (fictitious), Sampletown General Practice</div>
+        </text>
+        <identifier>
+          <system value="urn:oid:2.16.840.1.113883.19.6.1"/>
+          <value value="DOC-7788"/>
+        </identifier>
+        <name>
+          <family value="Fictionalis"/>
+          <given value="Jordan"/>
+          <prefix value="Dr."/>
+        </name>
+        <telecom>
+          <system value="phone"/>
+          <value value="+00-000-111-1111"/>
+          <use value="work"/>
+        </telecom>
+      </Practitioner>
+    </resource>
+  </entry>
+  <entry>
+    <fullUrl value="urn:uuid:7b1e2c3d-0004-4a5b-9c8d-000000000004"/>
+    <resource>
+      <Organization>
+        <meta>
+          <profile value="http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization"/>
+        </meta>
+        <text>
+          <status value="generated"/>
+          <div xmlns="http://www.w3.org/1999/xhtml">Sampletown General Practice (fictitious)</div>
+        </text>
+        <identifier>
+          <system value="urn:oid:2.16.840.1.113883.19.7.1"/>
+          <value value="ORG-CLINIC-01"/>
+        </identifier>
+        <active value="true"/>
+        <name value="Sampletown General Practice"/>
+        <telecom>
+          <system value="phone"/>
+          <value value="+00-000-111-1111"/>
+          <use value="work"/>
+        </telecom>
+        <address>
+          <line value="1 Clinic Road"/>
+          <city value="Sampletown"/>
+          <postalCode value="00000"/>
+          <country value="XX"/>
+        </address>
+      </Organization>
+    </resource>
+  </entry>
+  <entry>
+    <fullUrl value="urn:uuid:7b1e2c3d-0005-4a5b-9c8d-000000000005"/>
+    <resource>
+      <Organization>
+        <meta>
+          <profile value="http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization"/>
+        </meta>
+        <text>
+          <status value="generated"/>
+          <div xmlns="http://www.w3.org/1999/xhtml">Imaginary University Hospital - Department of Radiology (fictitious)</div>
+        </text>
+        <identifier>
+          <system value="urn:oid:2.16.840.1.113883.19.7.2"/>
+          <value value="ORG-HOSP-RAD"/>
+        </identifier>
+        <active value="true"/>
+        <name value="Imaginary University Hospital - Department of Radiology"/>
+        <telecom>
+          <system value="phone"/>
+          <value value="+00-000-222-2222"/>
+          <use value="work"/>
+        </telecom>
+        <address>
+          <line value="100 Hospital Avenue"/>
+          <city value="Fakecity"/>
+          <postalCode value="99999"/>
+          <country value="XX"/>
+        </address>
+      </Organization>
+    </resource>
+  </entry>
+</Bundle>

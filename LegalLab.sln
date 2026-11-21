@@ -121,8 +121,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Simple", "Simple", "{4D9311
 		ExampleContracts\Memberships\Simple\Membership.xml = ExampleContracts\Memberships\Simple\Membership.xml
 		ExampleContracts\Memberships\Simple\MembershipLayout.xml = ExampleContracts\Memberships\Simple\MembershipLayout.xml
 		ExampleContracts\Memberships\Simple\MembershipLayoutInit.script = ExampleContracts\Memberships\Simple\MembershipLayoutInit.script
-		ExampleContracts\Memberships\Simple\SimpleOrganization.xsd = ExampleContracts\Memberships\Simple\SimpleOrganization.xsd
 		ExampleContracts\Memberships\Simple\SimpleOrganization.xml = ExampleContracts\Memberships\Simple\SimpleOrganization.xml
+		ExampleContracts\Memberships\Simple\SimpleOrganization.xsd = ExampleContracts\Memberships\Simple\SimpleOrganization.xsd
 		ExampleContracts\Memberships\Simple\SimpleOrganizationLayout.xml = ExampleContracts\Memberships\Simple\SimpleOrganizationLayout.xml
 		ExampleContracts\Memberships\Simple\SimpleOrganizationLayoutInit.script = ExampleContracts\Memberships\Simple\SimpleOrganizationLayoutInit.script
 	EndProjectSection
@@ -133,6 +133,26 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Construction", "Constructio
 		ExampleContracts\Construction\BimExample2.xml = ExampleContracts\Construction\BimExample2.xml
 		ExampleContracts\Construction\BimRegister.xml = ExampleContracts\Construction\BimRegister.xml
 		ExampleContracts\Construction\BimRegister.xsd = ExampleContracts\Construction\BimRegister.xsd
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ClinicalIoT", "ClinicalIoT", "{B9CC7F20-1EED-481F-BBE2-DE457B506278}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CtScan", "CtScan", "{9BC7E55E-8DC4-4CD7-AE05-681E3B2ADB1A}"
+	ProjectSection(SolutionItems) = preProject
+		ExampleContracts\ClinicalIoT\CtScan\ProcedureRequest.xml = ExampleContracts\ClinicalIoT\CtScan\ProcedureRequest.xml
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ExampleAttachments", "ExampleAttachments", "{527E96F3-C79E-4B4B-AC5D-A901604A9CA5}"
+	ProjectSection(SolutionItems) = preProject
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_image.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_image.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_rdsr.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_rdsr.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_mwl.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_mwl.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ups.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ups.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\imaging_report.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\imaging_report.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\referral_note.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\referral_note.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest_r4.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest_r4.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\stds_imaging.drawio = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\stds_imaging.drawio
 	EndProjectSection
 EndProject
 Global
@@ -173,6 +193,9 @@ Global
 		{590CBAF6-5CA3-4A40-91F5-5E755E22742E} = {46E61E48-A9A5-4CB8-8B7A-712F716F6FF5}
 		{4D931177-6C9E-43DB-8F31-EECCEBD62305} = {590CBAF6-5CA3-4A40-91F5-5E755E22742E}
 		{C7731311-A284-4253-85F7-19BD8D936F7B} = {46E61E48-A9A5-4CB8-8B7A-712F716F6FF5}
+		{B9CC7F20-1EED-481F-BBE2-DE457B506278} = {46E61E48-A9A5-4CB8-8B7A-712F716F6FF5}
+		{9BC7E55E-8DC4-4CD7-AE05-681E3B2ADB1A} = {B9CC7F20-1EED-481F-BBE2-DE457B506278}
+		{527E96F3-C79E-4B4B-AC5D-A901604A9CA5} = {9BC7E55E-8DC4-4CD7-AE05-681E3B2ADB1A}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {82820A85-2566-4DAB-A5B4-BABDC2569097}

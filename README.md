@@ -186,3 +186,8 @@ TAG technologies.
 
 	* [SimpleOrder.xml](ExampleContracts/Logistics/SimpleOrder.xml) shows how to use a contract with calculated parameters and role-reference parameters
 	to simplify the process of collecting order information and providing validated infomration, in a decentralized manner.
+
+* [ClinicalIoT](ExampleContracts/ClinicalIoT) contains examples related to Clinical IoT.
+
+	* [ProcedureRequest.xml](ExampleContracts/ClinicalIoT/CtScan/ProcedureRequest.xml) 
+	contains a request for a CT Scan of a patient.
