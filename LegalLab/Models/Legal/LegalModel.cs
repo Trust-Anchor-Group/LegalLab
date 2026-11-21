@@ -161,7 +161,7 @@ namespace LegalLab.Models.Legal
 
 			AppendPersonalInfo(Question, PersonalInfo);
 
-			Append(Question, e.RequestorFullJid, ", from ", string.Empty);
+			Append(Question, e.RequestorBareJid, ", from ", string.Empty);
 			Question.Append(". Do you want to sign?");
 
 			MainWindow.UpdateGui(async () =>
@@ -171,12 +171,12 @@ namespace LegalLab.Models.Legal
 					case MessageBoxResult.Yes:
 						byte[] Signature = await this.contracts.SignAsync(e.ContentToSign, SignWith.CurrentKeys);
 						await this.contracts.PetitionSignatureResponseAsync(e.SignatoryIdentityId,
-							e.ContentToSign, Signature, e.PetitionId, e.RequestorFullJid, true);
+							e.ContentToSign, Signature, e.PetitionId, e.RequestorBareJid, true);
 						break;
 
 					case MessageBoxResult.No:
 						await this.contracts.PetitionSignatureResponseAsync(e.SignatoryIdentityId,
-							e.ContentToSign, [], e.PetitionId, e.RequestorFullJid, false);
+							e.ContentToSign, [], e.PetitionId, e.RequestorBareJid, false);
 						break;
 				}
 			});
@@ -202,7 +202,7 @@ namespace LegalLab.Models.Legal
 
 			AppendPersonalInfo(Question, PersonalInfo);
 
-			Append(Question, e.RequestorFullJid, ", from ", string.Empty);
+			Append(Question, e.RequestorBareJid, ", from ", string.Empty);
 			Question.Append(". Do you want to give access to the contract?");
 
 			MainWindow.UpdateGui(async () =>
@@ -211,12 +211,12 @@ namespace LegalLab.Models.Legal
 				{
 					case MessageBoxResult.Yes:
 						await this.contracts.PetitionContractResponseAsync(e.RequestedContractId,
-							e.PetitionId, e.RequestorFullJid, true);
+							e.PetitionId, e.RequestorBareJid, true);
 						break;
 
 					case MessageBoxResult.No:
 						await this.contracts.PetitionContractResponseAsync(e.RequestedContractId,
-							e.PetitionId, e.RequestorFullJid, false);
+							e.PetitionId, e.RequestorBareJid, false);
 						break;
 				}
 			});
@@ -1087,7 +1087,7 @@ namespace LegalLab.Models.Legal
 
 			AppendPersonalInfo(Question, PersonalInfo);
 
-			Append(Question, e.RequestorFullJid, ", from ", string.Empty);
+			Append(Question, e.RequestorBareJid, ", from ", string.Empty);
 			Question.Append(". Do you want to return your identity information?");
 
 			MainWindow.UpdateGui(async () =>
@@ -1096,12 +1096,12 @@ namespace LegalLab.Models.Legal
 				{
 					case MessageBoxResult.Yes:
 						await this.contracts.PetitionIdentityResponseAsync(e.RequestedIdentityId,
-							e.PetitionId, e.RequestorFullJid, true);
+							e.PetitionId, e.RequestorBareJid, true);
 						break;
 
 					case MessageBoxResult.No:
 						await this.contracts.PetitionIdentityResponseAsync(e.RequestedIdentityId,
-							e.PetitionId, e.RequestorFullJid, false);
+							e.PetitionId, e.RequestorBareJid, false);
 						break;
 				}
 			});
