@@ -39,7 +39,8 @@ namespace LegalLab.Models.Legal.Items
 		/// <param name="Control">Edit control</param>
 		/// <param name="DesignModel">Design model</param>
 		/// <param name="Parameters">Collection of parameters.</param>
-		public ParameterInfo(Contract Contract, Parameter Parameter, Control Control, DesignModel DesignModel, IProperty Parameters)
+		public ParameterInfo(Contract Contract, Parameter Parameter, Control Control, 
+			DesignModel DesignModel, IProperty Parameters)
 			: base(Parameters)
 		{
 			string Language = DesignModel?.Language ?? Contract.DefaultLanguage;

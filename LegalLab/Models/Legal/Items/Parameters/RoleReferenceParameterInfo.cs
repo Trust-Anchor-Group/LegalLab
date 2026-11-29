@@ -16,6 +16,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		private readonly Property<int> index;
 		private readonly Property<bool> required;
 
+		private RoleParameter roleParameter;
+
 		/// <summary>
 		/// Contains information about a role reference parameter
 		/// </summary>
@@ -27,6 +29,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public RoleReferenceParameterInfo(Contract Contract, RoleParameter Parameter, Control Control, DesignModel DesignModel, Property<RoleReferenceParameterInfo[]> Parameters)
 			: base(Contract, Parameter, Control, DesignModel, Parameters)
 		{
+			this.roleParameter = Parameter;
+
 			this.role = new Property<string>(nameof(this.Role), Parameter.Role, this);
 			this.property = new Property<string>(nameof(this.Property), Parameter.Property, this);
 			this.index = new Property<int>(nameof(this.Index), Parameter.Index, this);
@@ -42,7 +46,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public string Role
 		{
 			get => this.role.Value;
-			set => this.role.Value = value;
+			set
+			{
+				this.roleParameter.Role = value;
+				this.role.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -56,7 +65,9 @@ namespace LegalLab.Models.Legal.Items.Parameters
 				if (value <= 0)
 					throw new ArgumentOutOfRangeException(nameof(this.Index), "Role index must be positive.");
 
+				this.roleParameter.Index = value;
 				this.index.Value = value;
+				this.Revalidate();
 			}
 		}
 
@@ -71,7 +82,9 @@ namespace LegalLab.Models.Legal.Items.Parameters
 				if (string.IsNullOrEmpty(value))
 					throw new ArgumentOutOfRangeException(nameof(this.Property), "The property reference cannot be empty.");
 
+				this.roleParameter.Property = value;
 				this.property.Value = value;
+				this.Revalidate();
 			}
 		}
 
@@ -81,7 +94,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public bool Required
 		{
 			get => this.required.Value;
-			set => this.required.Value = value;
+			set
+			{
+				this.roleParameter.Required = value;
+				this.required.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -108,6 +126,13 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		{
 			this.designModel?.RemoveRoleReferenceParameter(this);
 			return Task.CompletedTask;
+		}
+
+		/// <inheritdoc/>
+		public override void ContractUpdated(Contract Contract)
+		{
+			base.ContractUpdated(Contract);
+			this.roleParameter = this.Parameter as RoleParameter;
 		}
 	}
 }

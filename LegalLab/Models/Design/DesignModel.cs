@@ -60,6 +60,7 @@ namespace LegalLab.Models.Design
 		private readonly Property<ParameterInfo[]> parameters;
 		private readonly Property<RoleReferenceParameterInfo[]> roleReferenceParameters;
 		private readonly Property<ContractReferenceParameterInfo[]> contractReferenceParameters;
+		private readonly Property<AttachmentReferenceParameterInfo[]> attachmentReferenceParameters;
 		private readonly DelayedActionProperty<string> machineReadable;
 		private readonly Property<string> forMachinesLocalName;
 		private readonly Property<string> forMachinesNamespace;
@@ -81,6 +82,7 @@ namespace LegalLab.Models.Design
 		private readonly Command addCalcParameter;
 		private readonly Command addRoleReference;
 		private readonly Command addContractReference;
+		private readonly Command addAttachmentReference;
 		private readonly Command @new;
 		private readonly Command load;
 		private readonly Command import;
@@ -112,6 +114,7 @@ namespace LegalLab.Models.Design
 			this.parameters = new Property<ParameterInfo[]>(nameof(this.Parameters), [], this);
 			this.roleReferenceParameters = new Property<RoleReferenceParameterInfo[]>(nameof(this.RoleReferenceParameters), [], this);
 			this.contractReferenceParameters = new Property<ContractReferenceParameterInfo[]>(nameof(this.ContractReferenceParameters), [], this);
+			this.attachmentReferenceParameters = new Property<AttachmentReferenceParameterInfo[]>(nameof(this.AttachmentReferenceParameters), [], this);
 			this.machineReadable = new DelayedActionProperty<string>(nameof(this.MachineReadable), TimeSpan.FromSeconds(1), string.Empty, this);
 			this.forMachines = new Property<XmlElement>(nameof(this.ForMachines), null, this);
 			this.forMachinesLocalName = new Property<string>(nameof(this.ForMachinesLocalName), string.Empty, this);
@@ -124,6 +127,7 @@ namespace LegalLab.Models.Design
 			this.parameters.PropertyChanged += this.Parameters_PropertyChanged;
 			this.roleReferenceParameters.PropertyChanged += this.Parameters_PropertyChanged;
 			this.contractReferenceParameters.PropertyChanged += this.Parameters_PropertyChanged;
+			this.attachmentReferenceParameters.PropertyChanged += this.Parameters_PropertyChanged;
 			this.parts.PropertyChanged += this.Parts_PropertyChanged;
 
 			this.Add(this.openAiKey = new PersistedProperty<string>("Design", nameof(this.OpenAiKey), true, string.Empty, this));
@@ -144,6 +148,7 @@ namespace LegalLab.Models.Design
 			this.addCalcParameter = new Command(this.ExecuteAddCalcParameter);
 			this.addRoleReference = new Command(this.ExecuteAddRoleReference);
 			this.addContractReference = new Command(this.ExecuteAddContractReference);
+			this.addAttachmentReference = new Command(this.ExecuteAddAttachmentReference);
 			this.@new = new Command(this.ExecuteNewContract);
 			this.load = new Command(this.ExecuteLoadContract);
 			this.import = new Command(this.ExecuteImportContract);
@@ -216,6 +221,7 @@ namespace LegalLab.Models.Design
 			List<ParameterInfo> ParameterList = [];
 			List<RoleReferenceParameterInfo> RoleReferenceParameterList = [];
 			List<ContractReferenceParameterInfo> ContractReferenceParameterList = [];
+			List<AttachmentReferenceParameterInfo> AttachmentReferenceParameterList = [];
 			ParameterInfo ParameterInfo;
 
 			foreach (Parameter Parameter in this.contract.Parameters)
@@ -246,6 +252,11 @@ namespace LegalLab.Models.Design
 					ContractReferenceParameterList.Add(this.GetParameterInfo(CRP));
 					continue;
 				}
+				else if (Parameter is AttachmentParameter ARP)
+				{
+					AttachmentReferenceParameterList.Add(this.GetParameterInfo(ARP));
+					continue;
+				}
 				else if (Parameter is GeoParameter GP)
 					ParameterInfo = this.GetParameterInfo(GP);
 				else
@@ -257,6 +268,7 @@ namespace LegalLab.Models.Design
 			this.Parameters = [.. ParameterList];
 			this.RoleReferenceParameters = [.. RoleReferenceParameterList];
 			this.ContractReferenceParameters = [.. ContractReferenceParameterList];
+			this.AttachmentReferenceParameters = [.. AttachmentReferenceParameterList];
 
 			await this.ValidateParameters();
 
@@ -842,6 +854,15 @@ namespace LegalLab.Models.Design
 		}
 
 		/// <summary>
+		/// Attachment reference Parameters defined the contract.
+		/// </summary>
+		public AttachmentReferenceParameterInfo[] AttachmentReferenceParameters
+		{
+			get => this.attachmentReferenceParameters.Value;
+			set => this.attachmentReferenceParameters.Value = value;
+		}
+
+		/// <summary>
 		/// An array of both <see cref="Parameters"/> and <see cref="RoleReferenceParameters"/>.
 		/// </summary>
 		public ParameterInfo[] AllParameterInfos
@@ -851,6 +872,7 @@ namespace LegalLab.Models.Design
 				List<ParameterInfo> Parameters = [];
 
 				Parameters.AddRange(this.contractReferenceParameters.Value);
+				Parameters.AddRange(this.attachmentReferenceParameters.Value);
 				Parameters.AddRange(this.parameters.Value);
 				Parameters.AddRange(this.roleReferenceParameters.Value);
 
@@ -870,6 +892,7 @@ namespace LegalLab.Models.Design
 				Parameters.AddRange(this.contractReferenceParameters.Value.ToParameters());
 				Parameters.AddRange(this.parameters.Value.ToParameters());
 				Parameters.AddRange(this.roleReferenceParameters.Value.ToParameters());
+				Parameters.AddRange(this.attachmentReferenceParameters.Value.ToParameters());
 
 				return [.. Parameters];
 			}
@@ -1842,6 +1865,51 @@ namespace LegalLab.Models.Design
 			return ParameterInfo;
 		}
 
+		/// <summary>
+		/// Command for adding a attachment reference parameter
+		/// </summary>
+		public ICommand AddAttachmentReference => this.addAttachmentReference;
+
+		/// <summary>
+		/// Adds a attachment reference parameter to the design.
+		/// </summary>
+		public async Task ExecuteAddAttachmentReference()
+		{
+			AttachmentParameter ARP = new()
+			{
+				Name = FindNewName("AttachmentRef", this.AllParameterInfos),
+				Descriptions = [await defaultParameterDescription.ToHumanReadableText("en")],
+				ContentType = string.Empty,
+				Expression = string.Empty,
+				Required = false,
+				Guide = string.Empty,
+				MinSize = null,
+				MaxSize = null,
+				MinWidth = null,
+				MaxWidth = null,
+				MinHeight = null,
+				MaxHeight = null,
+				Protection = ProtectionLevel.Normal,
+				Value = string.Empty
+			};
+
+			this.AddAttachmentReferenceParameter(this.GetParameterInfo(ARP));
+		}
+
+		private AttachmentReferenceParameterInfo GetParameterInfo(AttachmentParameter ARP)
+		{
+			TextBox ValueControl = new()
+			{
+				IsReadOnly = true
+			};
+
+			AttachmentReferenceParameterInfo ParameterInfo = new(this.contract, ARP, 
+				ValueControl, this, this.attachmentReferenceParameters);
+			ValueControl.Tag = ParameterInfo;
+
+			return ParameterInfo;
+		}
+
 		private ParameterInfo GetParameterInfo(CalcParameter CP)
 		{
 			TextBox ValueControl = new()
@@ -2030,6 +2098,38 @@ namespace LegalLab.Models.Design
 			this.ContractReferenceParameters = Parameters;
 		}
 
+		private void AddAttachmentReferenceParameter(AttachmentReferenceParameterInfo Parameter)
+		{
+			AttachmentReferenceParameterInfo[] Parameters = this.AttachmentReferenceParameters;
+			int c = Parameters.Length;
+
+			Array.Resize(ref Parameters, c + 1);
+			Parameters[c] = Parameter;
+
+			this.AttachmentReferenceParameters = Parameters;
+		}
+
+		/// <summary>
+		/// Removes a contract reference parameter from the design
+		/// </summary>
+		/// <param name="Parameter">Parameter to remove</param>
+		public void RemoveAttachmentReferenceParameter(AttachmentReferenceParameterInfo Parameter)
+		{
+			AttachmentReferenceParameterInfo[] Parameters = this.AttachmentReferenceParameters;
+			int i = Array.IndexOf(Parameters, Parameter);
+			if (i < 0)
+				return;
+
+			int c = Parameters.Length;
+
+			if (i < c - 1)
+				Array.Copy(Parameters, i + 1, Parameters, i, c - i - 1);
+
+			Array.Resize(ref Parameters, c - 1);
+
+			this.AttachmentReferenceParameters = Parameters;
+		}
+
 		/// <summary>
 		/// New command
 		/// </summary>
@@ -2064,6 +2164,8 @@ namespace LegalLab.Models.Design
 				this.Parts = [];
 				this.Parameters = [];
 				this.RoleReferenceParameters = [];
+				this.ContractReferenceParameters = [];
+				this.AttachmentReferenceParameters = [];
 				this.MachineReadable = string.Empty;
 				this.ForMachines = null;
 				this.ContractId = string.Empty;

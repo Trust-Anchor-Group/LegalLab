@@ -24,6 +24,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		private readonly Property<string> creatorRole;
 		private readonly Property<bool> required;
 
+		private ContractReferenceParameter contractReferenceParameter;
+
 		/// <summary>
 		/// Contains information about a contract reference parameter
 		/// </summary>
@@ -36,6 +38,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 			: base(Contract, Parameter, Control, DesignModel, Parameters)
 		{
 			string Language = DesignModel?.Language ?? Contract.DefaultLanguage;
+
+			this.contractReferenceParameter = Parameter;
 
 			this.label = new Property<object>(nameof(this.Label), Parameter.ToSimpleXAML(Language, Contract).Result, this);
 			this.labelAsMarkdown = new Property<string>(nameof(this.LabelAsMarkdown), Parameter.ToMarkdown(Language, Contract, MarkdownType.ForEditing).Result.Trim(), this);
@@ -67,12 +71,11 @@ namespace LegalLab.Models.Legal.Items.Parameters
 			{
 				string Language = this.designModel?.Language ?? this.Contract.DefaultLanguage;
 				Waher.Networking.XMPP.Contracts.HumanReadable.Label Label = value.ToHumanReadableLabel(Language).Result;
-				ContractReferenceParameter ContractReferenceParameter = (ContractReferenceParameter)this.Parameter;
 
 				if (Label is null)
-					ContractReferenceParameter.Labels = ContractReferenceParameter.Labels.Remove(Language);
+					this.contractReferenceParameter.Labels = this.contractReferenceParameter.Labels.Remove(Language);
 				else
-					ContractReferenceParameter.Labels = ContractReferenceParameter.Labels.Append(Label);
+					this.contractReferenceParameter.Labels = this.contractReferenceParameter.Labels.Append(Label);
 
 				this.labelAsMarkdown.Value = value;
 				this.label.Value = value.ToSimpleXAML(this.Contract, Language).Result;
@@ -96,6 +99,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 					this.Parameter.SetValue(value);
 					this.contractId.Value = value;
 				}
+
+				this.contractReferenceParameter.Value = value;
 			}
 		}
 
@@ -105,7 +110,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public string LocalName
 		{
 			get => this.localName.Value;
-			set => this.localName.Value = value;
+			set
+			{
+				this.contractReferenceParameter.LocalName = value;
+				this.localName.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -114,7 +124,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public string Namespace
 		{
 			get => this.@namespace.Value;
-			set => this.@namespace.Value = value;
+			set
+			{
+				this.contractReferenceParameter.Namespace = value;
+				this.@namespace.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -123,7 +138,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public string TemplateId
 		{
 			get => this.templateId.Value;
-			set => this.templateId.Value = value;
+			set
+			{
+				this.contractReferenceParameter.TemplateId = value;
+				this.templateId.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -132,7 +152,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public string Provider
 		{
 			get => this.provider.Value;
-			set => this.provider.Value = value;
+			set
+			{
+				this.contractReferenceParameter.Provider = value;
+				this.provider.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -141,7 +166,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public string CreatorRole
 		{
 			get => this.creatorRole.Value;
-			set => this.creatorRole.Value = value;
+			set
+			{
+				this.contractReferenceParameter.CreatorRole = value;
+				this.creatorRole.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <summary>
@@ -150,7 +180,12 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		public bool Required
 		{
 			get => this.required.Value;
-			set => this.required.Value = value;
+			set
+			{
+				this.contractReferenceParameter.Required = value;
+				this.required.Value = value;
+				this.Revalidate();
+			}
 		}
 
 		/// <inheritdoc/>
@@ -166,6 +201,13 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		{
 			this.designModel?.RemoveContractReferenceParameter(this);
 			return Task.CompletedTask;
+		}
+
+		/// <inheritdoc/>
+		public override void ContractUpdated(Contract Contract)
+		{
+			base.ContractUpdated(Contract);
+			this.contractReferenceParameter = this.Parameter as ContractReferenceParameter;
 		}
 	}
 }
