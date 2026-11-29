@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema id="ClinicalIoTDemo"
+					 targetNamespace="http://cybercity.online/Schema/ClinicalIoTDemo.xsd"
+					 elementFormDefault="qualified"
+					 xmlns="http://cybercity.online/Schema/ClinicalIoTDemo.xsd"
+					 xmlns:mstns="http://cybercity.online/Schema/ClinicalIoTDemo.xsd"
+					 xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+	<xs:element name="ProcedureRequest">
+		<xs:complexType>
+		</xs:complexType>
+	</xs:element>
+</xs:schema>

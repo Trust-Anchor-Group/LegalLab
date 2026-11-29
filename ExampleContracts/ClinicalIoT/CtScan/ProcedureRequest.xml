@@ -1,22 +1,38 @@
 <contract archiveOpt="P3Y" archiveReq="P2Y" canActAsTemplate="true" duration="P1Y" id="CtScanProcedureRequest" visibility="CreatorAndParts" xmlns="urn:nf:iot:leg:sc:1.0">
-	<ProcedureRequest xmlns="https://cybercity.online/Schema/ClinicalIoTDemo.xsd">  </ProcedureRequest>
+	<ProcedureRequest xmlns="https://cybercity.online/Schema/ClinicalIoTDemo.xsd" />
 	<role maxCount="1" minCount="1" name="Physician">
 		<description xml:lang="en">
 			<paragraph>
-				<text>Physician making the request of a CT Scan</text>
+				<text>Physician making the referral note.</text>
 			</paragraph>
 		</description>
 	</role>
 	<role canRevoke="true" maxCount="1" minCount="1" name="Patient">
 		<description xml:lang="en">
 			<paragraph>
-				<text>Patient to be examined</text>
+				<text>Patient to be examined.</text>
 			</paragraph>
 		</description>
 	</role>
 	<parts>
 		<templateOnly />
 	</parts>
+	<parameters>
+		<attachmentParameter exp="" guide="Referral Note" maxSize="131072" minSize="1024" name="ReferralNote" required="true" value="RefarralNote">
+			<description xml:lang="en">
+				<paragraph>
+					<text>HL7 XML file containing information about the referral note</text>
+				</paragraph>
+			</description>
+		</attachmentParameter>
+		<attachmentParameter exp="" guide="Service Request" maxSize="131072" minSize="1024" name="ServiceRequest" required="true" value="ServiceRequest">
+			<description xml:lang="en">
+				<paragraph>
+					<text>HL7 XML file specifying the service request</text>
+				</paragraph>
+			</description>
+		</attachmentParameter>
+	</parameters>
 	<humanReadableText xml:lang="en">
 		<section>
 			<header>

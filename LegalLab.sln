@@ -139,20 +139,21 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ClinicalIoT", "ClinicalIoT"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CtScan", "CtScan", "{9BC7E55E-8DC4-4CD7-AE05-681E3B2ADB1A}"
 	ProjectSection(SolutionItems) = preProject
+		ExampleContracts\ClinicalIoT\CtScan\ClinicalIoTDemo.xsd = ExampleContracts\ClinicalIoT\CtScan\ClinicalIoTDemo.xsd
 		ExampleContracts\ClinicalIoT\CtScan\ProcedureRequest.xml = ExampleContracts\ClinicalIoT\CtScan\ProcedureRequest.xml
 	EndProjectSection
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ExampleAttachments", "ExampleAttachments", "{527E96F3-C79E-4B4B-AC5D-A901604A9CA5}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ExampleData", "ExampleData", "{527E96F3-C79E-4B4B-AC5D-A901604A9CA5}"
 	ProjectSection(SolutionItems) = preProject
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_image.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_image.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_rdsr.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ct_rdsr.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_mwl.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_mwl.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ups.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\dicom_ups.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\imaging_report.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\imaging_report.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\referral_note.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\referral_note.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest_r4.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\servicerequest_r4.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\stds_imaging.drawio = ExampleContracts\ClinicalIoT\CtScan\ExampleAttachments\stds_imaging.drawio
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ct_image.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ct_image.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ct_rdsr.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ct_rdsr.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_mwl.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_mwl.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ups.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ups.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\imaging_report.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\imaging_report.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\referral_note.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\referral_note.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest_r4.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest_r4.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\stds_imaging.drawio = ExampleContracts\ClinicalIoT\CtScan\ExampleData\stds_imaging.drawio
 	EndProjectSection
 EndProject
 Global
