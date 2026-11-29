@@ -150,9 +150,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ExampleData", "ExampleData"
 		ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_mwl.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_mwl.xml
 		ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ups.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\dicom_ups.xml
 		ExampleContracts\ClinicalIoT\CtScan\ExampleData\imaging_report.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\imaging_report.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleData\referral_note.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\referral_note.xml
-		ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\ReferralNote.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\ReferralNote.xml
 		ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest_r4.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\servicerequest_r4.xml
+		ExampleContracts\ClinicalIoT\CtScan\ExampleData\ServiceRequest.xml = ExampleContracts\ClinicalIoT\CtScan\ExampleData\ServiceRequest.xml
 		ExampleContracts\ClinicalIoT\CtScan\ExampleData\stds_imaging.drawio = ExampleContracts\ClinicalIoT\CtScan\ExampleData\stds_imaging.drawio
 	EndProjectSection
 EndProject
