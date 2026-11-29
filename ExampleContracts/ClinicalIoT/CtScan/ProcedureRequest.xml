@@ -1,5 +1,8 @@
 <contract archiveOpt="P3Y" archiveReq="P2Y" canActAsTemplate="true" duration="P1Y" id="CtScanProcedureRequest" visibility="CreatorAndParts" xmlns="urn:nf:iot:leg:sc:1.0">
-	<ProcedureRequest xmlns="https://cybercity.online/Schema/ClinicalIoTDemo.xsd" />
+	<ProcedureRequest xmlns="https://cybercity.online/Schema/ClinicalIoTDemo.xsd">
+		<ReferralNote attachmentParameter="ReferralNote" localName="ClinicalDocument" namespace="urn:hl7-org:v3" />
+		<ServiceRequest attachmentParameter="ReferralNote" localName="Bundle" namespace="http://hl7.org/fhir" />
+	</ProcedureRequest>
 	<role maxCount="1" minCount="1" name="Physician">
 		<description xml:lang="en">
 			<paragraph>
@@ -18,14 +21,14 @@
 		<templateOnly />
 	</parts>
 	<parameters>
-		<attachmentParameter exp="" guide="Referral Note" maxSize="131072" minSize="1024" name="ReferralNote" required="true" value="RefarralNote">
+		<attachmentParameter contentType="application/xml" guide="Referral Note" maxSize="131072" minSize="1024" name="ReferralNote" required="true" value="RefarralNote.xml">
 			<description xml:lang="en">
 				<paragraph>
 					<text>HL7 XML file containing information about the referral note</text>
 				</paragraph>
 			</description>
 		</attachmentParameter>
-		<attachmentParameter exp="" guide="Service Request" maxSize="131072" minSize="1024" name="ServiceRequest" required="true" value="ServiceRequest">
+		<attachmentParameter contentType="application/xml" guide="Service Request" maxSize="131072" minSize="1024" name="ServiceRequest" required="true" value="ServiceRequest.xml">
 			<description xml:lang="en">
 				<paragraph>
 					<text>HL7 XML file specifying the service request</text>
@@ -40,12 +43,26 @@
 			</header>
 			<body>
 				<paragraph>
-					<text>This order contains a request for a </text>
+					<text>This contracts is a </text>
+					<bold>
+						<text>demo</text>
+					</bold>
+					<text> of a clinical procedure request for a </text>
 					<bold>
 						<text>CT Scan</text>
 					</bold>
-					<text>.</text>
+					<text>. This constract must only be used for demo purposes.</text>
 				</paragraph>
+				<section>
+					<header>
+						<text>Attachments</text>
+					</header>
+					<body>
+						<paragraph>
+							<text>The contract has two attachments that contain HL7 information related to the service request. For these attachments to be processed, both the physician and the patient are required to sign the contract. The patient can at any time revoke the consent.</text>
+						</paragraph>
+					</body>
+				</section>
 			</body>
 		</section>
 	</humanReadableText>

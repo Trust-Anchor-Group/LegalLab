@@ -8,6 +8,17 @@
 
 	<xs:element name="ProcedureRequest">
 		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="ReferralNote" type="XmlAttachment"/>
+				<xs:element name="ServiceRequest" type="XmlAttachment"/>
+			</xs:sequence>
 		</xs:complexType>
 	</xs:element>
+
+	<xs:complexType name="XmlAttachment">
+		<xs:attribute name="attachmentParameter" type="xs:string" use="required"/>
+		<xs:attribute name="namespace" type="xs:string" use="required"/>
+		<xs:attribute name="localName" type="xs:string" use="required"/>
+	</xs:complexType>
+
 </xs:schema>
