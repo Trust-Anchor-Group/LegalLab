@@ -21,14 +21,14 @@
 		<templateOnly />
 	</parts>
 	<parameters>
-		<attachmentParameter contentType="application/xml" guide="Referral Note" maxSize="131072" minSize="1024" name="ReferralNote" required="true" value="RefarralNote.xml">
+		<attachmentParameter contentType="text/xml" guide="Referral Note" maxSize="131072" minSize="1024" name="ReferralNote" required="true" value="RefarralNote.xml">
 			<description xml:lang="en">
 				<paragraph>
 					<text>HL7 XML file containing information about the referral note</text>
 				</paragraph>
 			</description>
 		</attachmentParameter>
-		<attachmentParameter contentType="application/xml" guide="Service Request" maxSize="131072" minSize="1024" name="ServiceRequest" required="true" value="ServiceRequest.xml">
+		<attachmentParameter contentType="text/xml" guide="Service Request" maxSize="131072" minSize="1024" name="ServiceRequest" required="true" value="ServiceRequest.xml">
 			<description xml:lang="en">
 				<paragraph>
 					<text>HL7 XML file specifying the service request</text>
