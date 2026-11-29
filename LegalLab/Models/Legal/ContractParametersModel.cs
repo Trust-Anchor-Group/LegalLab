@@ -342,6 +342,14 @@ namespace LegalLab.Models.Legal
 						this.parametersByName[Parameter.Name] = ParameterInfo = new ContractReferenceParameterInfo(this.contract, CRP, TextBox,
 							this.designModel, this.parameters);
 					}
+					else if (Parameter is AttachmentParameter ARP)
+					{
+						if (PresetValue is string s)
+							ARP.Value = s;
+
+						this.parametersByName[Parameter.Name] = ParameterInfo = new AttachmentParameterInfo(this.contract, ARP, TextBox,
+							this.designModel, this.parameters);
+					}
 					else if (Parameter is GeoParameter GP)
 					{
 						if (PresetValue is GeoPosition Position)

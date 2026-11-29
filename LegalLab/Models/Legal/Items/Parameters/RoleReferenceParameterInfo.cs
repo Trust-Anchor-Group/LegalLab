@@ -26,7 +26,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		/// <param name="Control">Edit control</param>
 		/// <param name="DesignModel">Design model</param>
 		/// <param name="Parameters">Collection of parameters.</param>
-		public RoleReferenceParameterInfo(Contract Contract, RoleParameter Parameter, Control Control, DesignModel DesignModel, Property<RoleReferenceParameterInfo[]> Parameters)
+		public RoleReferenceParameterInfo(Contract Contract, RoleParameter Parameter,
+			Control Control, DesignModel DesignModel, Property<RoleReferenceParameterInfo[]> Parameters)
 			: base(Contract, Parameter, Control, DesignModel, Parameters)
 		{
 			this.roleParameter = Parameter;
