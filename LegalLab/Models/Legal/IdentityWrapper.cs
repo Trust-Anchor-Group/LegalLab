@@ -23,6 +23,7 @@ namespace LegalLab.Models.Legal
 		private readonly LegalModel legalModel;
 		private readonly string domain;
 		private LegalIdentity identity;
+		private string qrCodeUrl = null;
 
 		private readonly Command uploadAttachment;
 		private readonly Command readyForApproval;
@@ -43,6 +44,32 @@ namespace LegalLab.Models.Legal
 			this.uploadAttachment = new Command(this.CanExecuteUploadAttachment, this.ExecuteUploadAttachment);
 			this.readyForApproval = new Command(this.CanExecuteReadyForApproval, this.ExecuteReadyForApproval);
 			this.quickLogin = new Command(this.CanExecuteQuickLogin, this.ExecuteQuickLogin);
+		}
+
+		/// <summary>
+		/// Shows updated information about the identity. Must be called from the main UI thread.
+		/// </summary>
+		/// <param name="Identity">Updated identity</param>
+		internal void Update(LegalIdentity Identity)
+		{
+			this.identity = Identity;
+
+			this.RaisePropertyChanged(nameof(this.Created));
+			this.RaisePropertyChanged(nameof(this.State));
+			this.RaisePropertyChanged(nameof(this.IsCreated));
+			this.RaisePropertyChanged(nameof(this.IsApproved));
+
+			this.UpdateCommands();
+		}
+
+		/// <summary>
+		/// Updates commands, when the identity or the connection has changed.
+		/// </summary>
+		internal void UpdateCommands()
+		{
+			this.uploadAttachment.RaiseCanExecuteChanged();
+			this.readyForApproval.RaiseCanExecuteChanged();
+			this.quickLogin.RaiseCanExecuteChanged();
 		}
 
 		/// <summary>
@@ -76,17 +103,25 @@ namespace LegalLab.Models.Legal
 		public bool IsApproved => this.identity.State == IdentityState.Approved;
 
 		/// <summary>
-		/// URL for displaying a QR-code for the <see cref="URL"/>.
+		/// URL for displaying a QR-code for the <see cref="URL"/>. It is null until the identity is selected, as the image is
+		/// loaded, even if it is not visible.
 		/// </summary>
-		public string QrCodeUrl
+		public string QrCodeUrl => this.qrCodeUrl;
+
+		/// <inheritdoc/>
+		protected override void OnSelected()
 		{
-			get
+			if (this.qrCodeUrl is null)
 			{
 				if (string.IsNullOrEmpty(this.domain))
-					return "https://lab.tagroot.io/QR/" + this.URL + "?w=400&h=400&q=2";
+					this.qrCodeUrl = "https://lab.tagroot.io/QR/" + this.URL + "?w=400&h=400&q=2";
 				else
-					return "https://" + this.domain + "/QR/" + this.URL + "?w=400&h=400&q=2";
+					this.qrCodeUrl = "https://" + this.domain + "/QR/" + this.URL + "?w=400&h=400&q=2";
+
+				this.RaisePropertyChanged(nameof(this.QrCodeUrl));
 			}
+
+			base.OnSelected();
 		}
 
 		/// <summary>
@@ -98,9 +133,9 @@ namespace LegalLab.Models.Legal
 		{
 			return this.identity is not null &&
 				this.legalModel is not null &&
+				this.legalModel.IsConnected &&
 				this.legalModel.Contracts.Client.TryGetExtension<HttpFileUploadClient>(out _) &&
-				this.identity.State == IdentityState.Created &&
-				this.legalModel.Contracts.Client.State == XmppState.Connected;
+				this.identity.State == IdentityState.Created;
 		}
 
 		private async Task ExecuteUploadAttachment()
@@ -140,8 +175,8 @@ namespace LegalLab.Models.Legal
 				else if (!InternetContent.TryGetContentType(Path.GetExtension(FileName), out ContentType))
 					throw new Exception("Unsupported file type: " + FileName);
 
-				this.identity = await this.legalModel.Contracts.UploadLegalIdAttachmentAsync(
-					this.identity.Id, FileName, fs, ContentType);
+				this.Update(await this.legalModel.Contracts.UploadLegalIdAttachmentAsync(
+					this.identity.Id, FileName, fs, ContentType));
 
 				MainWindow.SuccessBox("Attachment uploaded successfully.");
 			}
@@ -164,8 +199,8 @@ namespace LegalLab.Models.Legal
 		{
 			return this.identity is not null &&
 				this.legalModel is not null &&
-				this.identity.State == IdentityState.Created &&
-				this.legalModel.Contracts.Client.State == XmppState.Connected;
+				this.legalModel.IsConnected &&
+				this.identity.State == IdentityState.Created;
 		}
 
 		private async Task ExecuteReadyForApproval()
@@ -189,8 +224,8 @@ namespace LegalLab.Models.Legal
 		{
 			return this.identity is not null &&
 				this.legalModel is not null &&
-				this.identity.State == IdentityState.Approved &&
-				this.legalModel.Contracts.Client.State == XmppState.Connected;
+				this.legalModel.IsConnected &&
+				this.identity.State == IdentityState.Approved;
 		}
 
 		private async Task ExecuteQuickLogin()

@@ -6,14 +6,11 @@ using LegalLab.Models.Legal.Items.Parameters;
 using LegalLab.Models.Standards;
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Waher.Events;
 using Waher.Networking.XMPP.Contracts;
-using Waher.Networking.XMPP.Contracts.HumanReadable;
 using Waher.Persistence;
 using Waher.Runtime.Geo;
 using Waher.Script;
@@ -37,6 +34,7 @@ namespace LegalLab.Models.Legal
 		private StackPanel languageOptions = null;
 		private StackPanel parameterOptions = null;
 		private StackPanel additionalCommands = null;
+		private int validationNr = 0;
 
 		private Contract contract;
 		private Parameter[] contractParameters;
@@ -64,13 +62,14 @@ namespace LegalLab.Models.Legal
 		/// Sets the current contract.
 		/// </summary>
 		/// <param name="Contract">Contract object.</param>
-		public virtual Task SetContract(Contract Contract)
+		public virtual async Task SetContract(Contract Contract)
 		{
 			this.contract = Contract;
 
 			this.SetParameters(Contract.Parameters);
 
-			return Task.CompletedTask;
+			if (this.languageOptions is not null)
+				await this.PopulateParameters(this.languageOptions, this.parameterOptions, this.additionalCommands, null);
 		}
 
 		protected void SetParameters(Parameter[] ContractParameters)
@@ -130,7 +129,16 @@ namespace LegalLab.Models.Legal
 		public string Language
 		{
 			get => this.language.Value;
-			set => this.SetLanguage(value).Wait();
+			set
+			{
+				if (this.language.Value != value)
+				{
+					this.language.Value = value;
+
+					if (!string.IsNullOrEmpty(value))
+						this.LanguageChanged();
+				}
+			}
 		}
 
 		/// <summary>
@@ -143,40 +151,12 @@ namespace LegalLab.Models.Legal
 		}
 
 		/// <summary>
-		/// Sets the current language.
+		/// Shows texts in the current language. The contract itself is not changed.
 		/// </summary>
-		/// <param name="Language">Language</param>
-		protected virtual async Task<bool> SetLanguage(string Language)
+		protected virtual void LanguageChanged()
 		{
-			try
-			{
-				this.language.Value = Language;
-
-				if (!string.IsNullOrEmpty(Language))
-				{
-					foreach (ParameterInfo PI in this.Parameters)
-					{
-						HumanReadableText Text = PI.Parameter.Descriptions.Find(Language, "en");
-
-						if (Text is null)
-							PI.DescriptionAsMarkdown = string.Empty;
-						else
-							PI.DescriptionAsMarkdown = (await Text.GenerateMarkdown(this.contract, MarkdownType.ForEditing) ?? string.Empty).Trim();
-					}
-
-					if (this.languageOptions is not null)
-						await this.PopulateParameters(this.languageOptions, this.parameterOptions, this.additionalCommands, null);
-				}
-
-				return true;
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-				MainWindow.ErrorBox(ex.Message);
-
-				return false;
-			}
+			foreach (ParameterInfo PI in this.Parameters)
+				PI.Language = this.Language;
 		}
 
 		/// <summary>
@@ -231,7 +211,6 @@ namespace LegalLab.Models.Legal
 						IsChecked = BP.Value.HasValue && BP.Value.Value,
 						VerticalContentAlignment = VerticalAlignment.Center,
 						Content = Parameter.GetLabel(),
-						ToolTip = await Parameter.ToSimpleXAML(this.Language, this.contract),
 						Margin = new Thickness(0, 10, 0, 0)
 					};
 
@@ -261,8 +240,7 @@ namespace LegalLab.Models.Legal
 					TextBox TextBox = new()
 					{
 						Tag = Parameter.Name,
-						Text = MoneyToString.ToString(Parameter.ObjectValue),
-						ToolTip = await Parameter.ToSimpleXAML(this.Language, this.contract)
+						Text = MoneyToString.ToString(Parameter.ObjectValue)
 					};
 
 					if (PresetValues?.TryGetValue(Parameter.Name, out object PresetValue) ?? false)
@@ -369,12 +347,13 @@ namespace LegalLab.Models.Legal
 					First ??= TextBox;
 				}
 
+				ParameterInfo.Language = this.Language;
 				ParameterList.Add(ParameterInfo);
 			}
 
 			this.Parameters = [.. ParameterList];
 
-			await this.ValidateParameters();
+			// Another contract might be shown before the parameters have been validated. The commands are therefore shown first.
 
 			this.additionalCommands = AdditionalCommands;
 			if (this.additionalCommands is not null)
@@ -383,6 +362,8 @@ namespace LegalLab.Models.Legal
 				this.additionalCommands.Visibility = Visibility.Visible;
 				this.additionalCommands.InvalidateVisual();
 			}
+
+			await this.ValidateParameters();
 
 			return First;
 		}
@@ -430,6 +411,9 @@ namespace LegalLab.Models.Legal
 				if (sender is not TextBox TextBox || !this.parametersByName.TryGetValue(TextBox.Tag.ToString(), out ParameterInfo ParameterInfo))
 					return;
 
+				if (TextBox.IsReadOnly)
+					return;     // Calculated value. Shown when parameters are validated.
+
 				try
 				{
 					if (ParameterInfo.Parameter is NumericalParameter && decimal.TryParse(TextBox.Text, out decimal d))
@@ -456,19 +440,20 @@ namespace LegalLab.Models.Legal
 					else
 						throw new Exception("Unable to parse value.");
 
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
+					ParameterInfo.InputError = null;
 
-					Log.Informational("Parameter " + ParameterInfo.Parameter.Name + " set to " + TextBox.Text.ToString());
-
-					await this.ValidateParameters();
+					Log.Informational("Parameter " + ParameterInfo.Parameter.Name + " set to " + TextBox.Text);
 				}
 				catch (Exception ex)
 				{
-					TextBox.Background = Brushes.Salmon;
-					this.ParametersOk = false;
+					// The parameter is not valid until the text can be used as value, even if other parameters are changed.
 
-					Log.Error("Unable to set parameter " + ParameterInfo.Parameter.Name + " to " + TextBox.Text.ToString() + ": " + ex.Message);
+					ParameterInfo.InputError = ex.Message;
+
+					Log.Error("Unable to set parameter " + ParameterInfo.Parameter.Name + " to " + TextBox.Text + ": " + ex.Message);
 				}
+
+				await this.ValidateParameters();
 
 				await this.RaiseParametersChanged();
 			}
@@ -484,6 +469,8 @@ namespace LegalLab.Models.Legal
 		/// <returns>Collection of parameter values, if ok, null otherwise.</returns>
 		public virtual async Task<Variables> ValidateParameters()
 		{
+			int Nr = ++this.validationNr;
+			ParameterInfo[] Parameters = [.. this.parametersByName.Values];
 			Variables Variables = [];
 			bool Ok = true;
 
@@ -496,44 +483,16 @@ namespace LegalLab.Models.Legal
 				Variables["NowUtc"] = FirstSignature.Value.ToUniversalTime();
 			}
 
-			foreach (ParameterInfo P in this.parametersByName.Values)
+			foreach (ParameterInfo P in Parameters)
 				P.Parameter.Populate(Variables);
 
-			foreach (ParameterInfo P in this.parametersByName.Values)
+			foreach (ParameterInfo P in Parameters)
 			{
-				if (await P.ValidateParameter(Variables))
+				string Error = null;
+
+				if (!await P.ValidateParameter(Variables) || P.InputError is not null)
 				{
-					P.Control.Background = P.Protection.DefaultBrush();
-					P.Control.ToolTip = await P.Parameter.ToSimpleXAML(this.Language, this.contract);
-
-					Log.Informational("Parameter " + P.Name + " is OK.");
-				}
-				else
-				{
-					StringBuilder Msg = new();
-
-					Msg.Append("Parameter ");
-					Msg.Append(P.Name);
-					Msg.Append(" contains errors.");
-
-					if (P.ErrorReason.HasValue)
-					{
-						Msg.Append(" Reason: ");
-						Msg.Append(P.ErrorReason.Value.ToString());
-					}
-
-					if (!string.IsNullOrEmpty(P.ErrorText))
-					{
-						Msg.Append(", Text: ");
-						Msg.Append(P.ErrorText);
-					}
-
-					P.Control.Background = Brushes.Salmon;
-
-					string Error = Msg.ToString();
-
-					Log.Error(Error);
-					P.Control.ToolTip = await P.Parameter.ToSimpleXAML(this.Language, this.contract, Error);
+					Error = P.GetErrorMessage();
 
 					if ((P is not CalcParameterInfo &&
 						P is not RoleParameterInfo) ||
@@ -542,9 +501,20 @@ namespace LegalLab.Models.Legal
 						Ok = false;
 					}
 				}
+
+				// Referenced contracts may have to be loaded. If values have changed since, the result of a later validation is shown.
+
+				if (Nr == this.validationNr && P.ShowStatus(Error))
+				{
+					if (Error is null)
+						Log.Informational("Parameter " + P.Name + " is OK.");
+					else
+						Log.Error(Error);
+				}
 			}
 
-			this.ParametersOk = Ok;
+			if (Nr == this.validationNr)
+				this.ParametersOk = Ok;
 
 			return Ok ? Variables : null;
 		}

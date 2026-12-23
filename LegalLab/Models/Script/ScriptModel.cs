@@ -1,7 +1,9 @@
-﻿using SkiaSharp;
+﻿using LegalLab.Extensions;
+using SkiaSharp;
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,13 +30,18 @@ namespace LegalLab.Models.Script
 	/// </summary>
 	public class ScriptModel : Model, IDisposable
 	{
+		private const int maxPendingOutput = 1000;
+
 		private static readonly Variables variables = [];
 
 		private readonly Property<string> referenceUri;
 		private readonly Property<string> input;
 
+		private readonly List<string> pendingOutput = [];
 		private readonly StackPanel historyPanel;
+		private readonly ScrollViewer historyScrollViewer;
 		private readonly TextBox inputEdit;
+		private bool outputUpdatePending = false;
 
 		/// <summary>
 		/// Interaction logic for the script view.
@@ -48,6 +55,7 @@ namespace LegalLab.Models.Script
 			this.input = new Property<string>(nameof(this.Input), string.Empty, this);
 
 			this.historyPanel = HistoryPanel;
+			this.historyScrollViewer = (ScrollViewer)HistoryPanel.Parent;
 			this.inputEdit = InputEdit;
 
 			variables.ConsoleOut = new PrintOutput(this);
@@ -107,22 +115,23 @@ namespace LegalLab.Models.Script
 
 			try
 			{
+				if (string.IsNullOrWhiteSpace(this.Input))
+					return;
+
 				Exp = new Waher.Script.Expression(this.Input);
 
 				ScriptBlock = new TextBlock()
 				{
 					Text = this.Input,
 					FontFamily = new FontFamily("Courier New"),
-					TextWrapping = TextWrapping.Wrap,
-					Tag = Exp
+					TextWrapping = TextWrapping.Wrap
 				};
 
 				ScriptBlock.PreviewMouseDown += this.TextBlock_PreviewMouseDown;
 
+				this.ShowPendingOutput();   // Text already printed is shown above the new script.
 				this.historyPanel.Children.Add(ScriptBlock);
-
-				if (this.historyPanel.Parent is ScrollViewer ScrollViewer)
-					ScrollViewer.ScrollToBottom();
+				this.historyScrollViewer.ScrollToBottom();
 
 				this.Input = string.Empty;
 			}
@@ -139,14 +148,20 @@ namespace LegalLab.Models.Script
 				{
 					IElement Ans;
 
+					async Task ShowResult(IElement Result)
+					{
+						Func<UIElement> CreateBlock = await this.RenderResult(Result);
+
+						await MainWindow.UpdateGui(() =>
+						{
+							ResultBlock = this.ShowResult(ScriptBlock, ResultBlock, CreateBlock);
+							return Task.CompletedTask;
+						});
+					}
+
 					Task Preview(object sender2, PreviewEventArgs e2)
 					{
-						MainWindow.UpdateGui(async () =>
-						{
-							ResultBlock = await this.ShowResult(ResultBlock, e2.Preview, ScriptBlock);
-						});
-
-						return Task.CompletedTask;
+						return ShowResult(e2.Preview);
 					}
 
 					variables.OnPreview += Preview;
@@ -169,10 +184,7 @@ namespace LegalLab.Models.Script
 
 					variables["Ans"] = Ans;
 
-					await MainWindow.UpdateGui(async () =>
-					{
-						ResultBlock = await this.ShowResult(ResultBlock, Ans, ScriptBlock);
-					});
+					await ShowResult(Ans);
 				}
 				catch (Exception ex)
 				{
@@ -182,34 +194,26 @@ namespace LegalLab.Models.Script
 			});
 		}
 
-		private async Task<UIElement> ShowResult(UIElement ResultBlock, IElement Ans, TextBlock ScriptBlock)
+		/// <summary>
+		/// Renders a result. Rendering graphs and tables may take time. It is therefore done by the thread executing the script,
+		/// and not by the GUI thread.
+		/// </summary>
+		/// <param name="Result">Result to render.</param>
+		/// <returns>Method that creates the block showing the result. It has to be called from the GUI thread.</returns>
+		private async Task<Func<UIElement>> RenderResult(IElement Result)
 		{
 			try
 			{
-				if (Ans is Graph G)
+				if (Result is Graph G)
 				{
 					PixelInformation Pixels = G.CreatePixels(variables, out object[] States);
-					return this.AddImageBlock(ScriptBlock, Pixels, G, States, ResultBlock);
+					return this.RenderImage(Pixels, G, States);
 				}
-				else if (Ans.AssociatedObjectValue is SKImage Img)
-					return this.AddImageBlock(ScriptBlock, PixelInformation.FromImage(Img), null, null, ResultBlock);
-				else if (Ans.AssociatedObjectValue is Exception ex)
-				{
-					UIElement Last = ResultBlock ?? ScriptBlock;
-
-					ex = Log.UnnestException(ex);
-
-					if (ex is AggregateException ex2)
-					{
-						foreach (Exception ex3 in ex2.InnerExceptions)
-							Last = this.AddTextBlock(Last, ex3.Message, Colors.Red, FontWeights.Bold, null, ex3);
-					}
-					else
-						Last = this.AddTextBlock(ScriptBlock, ex.Message, Colors.Red, FontWeights.Bold, ResultBlock, ex);
-
-					return Last;
-				}
-				else if (Ans.AssociatedObjectValue is ObjectMatrix M && M.ColumnNames != null)
+				else if (Result.AssociatedObjectValue is SKImage Img)
+					return this.RenderImage(PixelInformation.FromImage(Img), null, null);
+				else if (Result.AssociatedObjectValue is Exception ex)
+					return () => this.CreateErrorBlock(ex);
+				else if (Result.AssociatedObjectValue is ObjectMatrix M && M.ColumnNames is not null)
 				{
 					StringBuilder Markdown = new();
 
@@ -221,7 +225,7 @@ namespace LegalLab.Models.Script
 
 					Markdown.AppendLine(" |");
 
-					foreach (string s2 in M.ColumnNames)
+					foreach (string _ in M.ColumnNames)
 						Markdown.Append("|---");
 
 					Markdown.AppendLine("|");
@@ -235,7 +239,7 @@ namespace LegalLab.Models.Script
 							Markdown.Append("| ");
 
 							object Item = M.GetElement(x, y).AssociatedObjectValue;
-							if (Item != null)
+							if (Item is not null)
 							{
 								if (Item is not string s2)
 									s2 = Waher.Script.Expression.ToExpressionString(Item);
@@ -251,30 +255,54 @@ namespace LegalLab.Models.Script
 					MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown.ToString(), GetMarkdownSettings());
 					string XAML = await Doc.GenerateXAML(GetXamlSettings());
 
-					if (XamlReader.Parse(XAML) is UIElement Parsed)
-						return this.AddBlock(ScriptBlock, Parsed);
-
-					return null;
+					return () => (UIElement)XamlReader.Parse(XAML);
 				}
 				else
-					return this.AddTextBlock(ScriptBlock, Ans.ToString(), Colors.Red, FontWeights.Normal, ResultBlock, Ans);
+				{
+					string s = Result.ToString();
+					return () => this.CreateTextBlock(s, Colors.Red, FontWeights.Normal);
+				}
 			}
 			catch (Exception ex)
 			{
-				ex = Log.UnnestException(ex);
-				Ans = new ObjectValue(ex);
-				variables["Ans"] = Ans;
-
-				if (ex is AggregateException ex2)
-				{
-					foreach (Exception ex3 in ex2.InnerExceptions)
-						ScriptBlock = this.AddTextBlock(ScriptBlock, ex3.Message, Colors.Red, FontWeights.Bold, null, ex3);
-				}
-				else
-					this.AddTextBlock(ScriptBlock, ex.Message, Colors.Red, FontWeights.Bold, ResultBlock, ex);
-
-				return null;
+				return () => this.CreateErrorBlock(ex);
 			}
+		}
+
+		private Func<UIElement> RenderImage(PixelInformation Pixels, Graph Graph, object[] States)
+		{
+			byte[] Bin = Pixels.EncodeAsPng();
+			BitmapImage BitmapImage = Bin.ToBitmapImage();
+
+			return () => this.CreateImageBlock(BitmapImage, Bin, Pixels.Width, Pixels.Height, Graph, States);
+		}
+
+		/// <summary>
+		/// Shows a result below the script. Has to be called from the GUI thread.
+		/// </summary>
+		/// <param name="ScriptBlock">Block showing the script.</param>
+		/// <param name="PreviewBlock">Block showing a preview of the result, if any. It is replaced by the result.</param>
+		/// <param name="CreateBlock">Method that creates the block showing the result.</param>
+		/// <returns>Block showing the result.</returns>
+		private UIElement ShowResult(TextBlock ScriptBlock, UIElement PreviewBlock, Func<UIElement> CreateBlock)
+		{
+			UIElement ResultBlock;
+
+			try
+			{
+				ResultBlock = CreateBlock();
+			}
+			catch (Exception ex)
+			{
+				ResultBlock = this.CreateErrorBlock(ex);
+			}
+
+			if (PreviewBlock is not null)
+				this.historyPanel.Children.Remove(PreviewBlock);
+
+			this.AddBlocks(this.historyPanel.Children.IndexOf(ScriptBlock) + 1, ResultBlock);
+
+			return ResultBlock;
 		}
 
 		public static MarkdownSettings GetMarkdownSettings()
@@ -300,41 +328,53 @@ namespace LegalLab.Models.Script
 			};
 		}
 
-		private TextBlock AddTextBlock(UIElement ScriptBlock, string s, Color cl, FontWeight Weight, UIElement ResultBlock, object Tag)
+		private TextBlock CreateErrorBlock(Exception ex)
 		{
-			if (ResultBlock is TextBlock TextBlock)
+			ex = Log.UnnestException(ex);
+
+			if (ex is AggregateException ex2)
 			{
-				TextBlock.Text = s;
-				TextBlock.Tag = Tag;
+				StringBuilder sb = new();
+
+				foreach (Exception ex3 in ex2.InnerExceptions)
+				{
+					if (sb.Length > 0)
+						sb.AppendLine();
+
+					sb.Append(ex3.Message);
+				}
+
+				return this.CreateTextBlock(sb.ToString(), Colors.Red, FontWeights.Bold);
 			}
 			else
+				return this.CreateTextBlock(ex.Message, Colors.Red, FontWeights.Bold);
+		}
+
+		private TextBlock CreateTextBlock(string s, Color cl, FontWeight Weight)
+		{
+			TextBlock TextBlock = new()
 			{
-				TextBlock = new TextBlock()
-				{
-					Text = s,
-					FontFamily = new FontFamily("Courier New"),
-					Foreground = new SolidColorBrush(cl),
-					TextWrapping = TextWrapping.Wrap,
-					FontWeight = Weight,
-					Tag = Tag
-				};
+				Text = s,
+				FontFamily = new FontFamily("Courier New"),
+				Foreground = new SolidColorBrush(cl),
+				TextWrapping = TextWrapping.Wrap,
+				FontWeight = Weight
+			};
 
-				TextBlock.PreviewMouseDown += this.TextBlock_PreviewMouseDown;
-
-				this.AddBlock(ScriptBlock, TextBlock);
-			}
+			TextBlock.PreviewMouseDown += this.TextBlock_PreviewMouseDown;
 
 			return TextBlock;
 		}
 
-		private UIElement AddBlock(UIElement ScriptBlock, UIElement ResultBlock)
+		private void AddBlocks(int Index, params UIElement[] Blocks)
 		{
-			if (ScriptBlock is null)
-				this.historyPanel.Children.Add(ResultBlock);
-			else
-				this.historyPanel.Children.Insert(this.historyPanel.Children.IndexOf(ScriptBlock) + 1, ResultBlock);
+			bool AtEnd = this.historyScrollViewer.VerticalOffset >= this.historyScrollViewer.ScrollableHeight - 1;
 
-			return ResultBlock;
+			foreach (UIElement Block in Blocks)
+				this.historyPanel.Children.Insert(Index++, Block);
+
+			if (AtEnd)
+				this.historyScrollViewer.ScrollToBottom();      // Otherwise, the user is viewing earlier results.
 		}
 
 		private void TextBlock_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -344,41 +384,17 @@ namespace LegalLab.Models.Script
 			e.Handled = true;
 		}
 
-		private Image AddImageBlock(UIElement ScriptBlock, PixelInformation Pixels, Graph Graph, object[] States, UIElement ResultBlock)
+		private Image CreateImageBlock(BitmapImage BitmapImage, byte[] Bin, int Width, int Height, Graph Graph, object[] States)
 		{
-			BitmapImage BitmapImage;
-			byte[] Bin = Pixels.EncodeAsPng();
-
-			using (MemoryStream ms = new(Bin))
+			Image ImageBlock = new()
 			{
-				BitmapImage = new BitmapImage();
-				BitmapImage.BeginInit();
-				BitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-				BitmapImage.StreamSource = ms;
-				BitmapImage.EndInit();
-			}
+				Source = BitmapImage,
+				Width = Width,
+				Height = Height,
+				Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Width, Height, Graph, States)
+			};
 
-			if (ResultBlock is Image ImageBlock)
-			{
-				ImageBlock.Source = BitmapImage;
-				ImageBlock.Width = Pixels.Width;
-				ImageBlock.Height = Pixels.Height;
-				ImageBlock.Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Pixels.Width, Pixels.Height, Graph, States);
-			}
-			else
-			{
-				ImageBlock = new Image()
-				{
-					Source = BitmapImage,
-					Width = Pixels.Width,
-					Height = Pixels.Height,
-					Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Pixels.Width, Pixels.Height, Graph, States)
-				};
-
-				ImageBlock.PreviewMouseDown += this.ImageBlock_PreviewMouseDown;
-
-				this.historyPanel.Children.Insert(this.historyPanel.Children.IndexOf(ScriptBlock) + 1, ImageBlock);
-			}
+			ImageBlock.PreviewMouseDown += this.ImageBlock_PreviewMouseDown;
 
 			return ImageBlock;
 		}
@@ -407,13 +423,51 @@ namespace LegalLab.Models.Script
 			}
 		}
 
+		/// <summary>
+		/// Shows printed text. The method can be called from any thread. Text is collected, and shown about 100 ms later, so the GUI
+		/// is not updated once for every text printed. If text is printed faster than it can be shown, the script has to wait.
+		/// </summary>
+		/// <param name="Output">Text to show.</param>
 		internal void Print(string Output)
 		{
-			MainWindow.UpdateGui(() =>
+			lock (this.pendingOutput)
 			{
-				this.AddTextBlock(null, Output, Colors.Blue, FontWeights.Normal, null, false);
+				while (this.pendingOutput.Count >= maxPendingOutput && !this.historyPanel.Dispatcher.CheckAccess())
+					Monitor.Wait(this.pendingOutput);
+
+				this.pendingOutput.Add(Output);
+
+				if (this.outputUpdatePending)
+					return;
+
+				this.outputUpdatePending = true;
+			}
+
+			Task.Delay(100).ContinueWith((_) => MainWindow.UpdateGui(() =>
+			{
+				this.ShowPendingOutput();
 				return Task.CompletedTask;
-			});
+			}), TaskScheduler.Default);
+		}
+
+		private void ShowPendingOutput()
+		{
+			string[] Output;
+
+			lock (this.pendingOutput)
+			{
+				Output = [.. this.pendingOutput];
+				this.pendingOutput.Clear();
+				this.outputUpdatePending = false;
+
+				Monitor.PulseAll(this.pendingOutput);
+			}
+
+			if (Output.Length > 0)
+			{
+				this.AddBlocks(this.historyPanel.Children.Count,
+					Array.ConvertAll(Output, (s) => this.CreateTextBlock(s, Colors.Blue, FontWeights.Normal)));
+			}
 		}
 
 		/// <inheritdoc/>
@@ -425,29 +479,10 @@ namespace LegalLab.Models.Script
 		/// <summary>
 		/// Starts the model.
 		/// </summary>
-		public override async Task Start()
+		public override Task Start()
 		{
-			this.SetDataContext();
-			await base.Start();
-		}
-
-		private async void SetDataContext()
-		{
-			try
-			{
-				while (MainWindow.currentInstance.ScriptTab is null)
-					await Task.Delay(100);
-
-				await MainWindow.UpdateGui(() =>
-				{
-					MainWindow.currentInstance.ScriptTab.DataContext = this;
-					return Task.CompletedTask;
-				});
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			MainWindow.currentInstance.ScriptTab.DataContext = this;
+			return base.Start();
 		}
 	}
 }

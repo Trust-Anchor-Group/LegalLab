@@ -64,26 +64,21 @@ namespace LegalLab.Models.Network
 		/// <inheritdoc/>
 		public override async Task Stop()
 		{
-			this.networkModel.OnStateChanged -= this.NetworkModel_OnStateChanged;
+			if (this.networkModel is not null)
+				this.networkModel.OnStateChanged -= this.NetworkModel_OnStateChanged;
+
 			await base.Stop();
 		}
 
-		private Task NetworkModel_OnStateChanged(object Sender, XmppState NewState)
+		private async Task NetworkModel_OnStateChanged(object Sender, XmppState NewState)
 		{
-			MainWindow.UpdateGui(async () =>
+			await MainWindow.UpdateGui(() =>
 			{
-				try
-				{
-					this.ConnectionState = this.networkModel.State;
-					await this.StateChanged(NewState);
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-				}
+				this.ConnectionState = this.networkModel.State;
+				return Task.CompletedTask;
 			});
 
-			return Task.CompletedTask;
+			await this.StateChanged(NewState);
 		}
 
 		/// <summary>

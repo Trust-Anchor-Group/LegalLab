@@ -1,5 +1,7 @@
 ﻿using LegalLab.Models.Items;
 using System;
+using System.Collections.Generic;
+using System.Text;
 using System.Windows.Media;
 using Waher.Events;
 
@@ -10,9 +12,10 @@ namespace LegalLab.Models.Events
 	/// From the IoTGateway project, with permission.
 	/// </summary>
 	public class LogItem(Event Event) 
-		: ColorableItem(CalcForegroundColor(Event), CalcBackgroundColor(Event))
+		: ColorableItem(CalcForeground(Event), CalcBackground(Event))
 	{
 		private readonly Event e = Event;
+		private readonly string message = GetMessage(Event);
 
 		/// <summary>
 		/// Event object
@@ -55,39 +58,58 @@ namespace LegalLab.Models.Events
 		public string Actor { get { return this.e.Actor; } }
 
 		/// <summary>
-		/// Message
+		/// Message, including any additional information (tags) available in the event.
 		/// </summary>
-		public string Message { get { return this.e.Message; } }
+		public string Message => this.message;
 
-		private static Color CalcForegroundColor(Event Event)
+		private static string GetMessage(Event Event)
+		{
+			if ((Event.Tags?.Length ?? 0) == 0)
+				return Event.Message;
+
+			StringBuilder sb = new();
+			sb.Append(Event.Message);
+
+			foreach (KeyValuePair<string, object> P in Event.Tags)
+			{
+				sb.AppendLine();
+				sb.Append(P.Key);
+				sb.Append(" = ");
+				sb.Append(P.Value?.ToString() ?? string.Empty);
+			}
+
+			return sb.ToString();
+		}
+
+		private static Brush CalcForeground(Event Event)
 		{
 			return Event.Type switch
 			{
-				EventType.Debug => Colors.White,
-				EventType.Informational => Colors.Black,
-				EventType.Notice => Colors.Black,
-				EventType.Warning => Colors.Black,
-				EventType.Error => Colors.Yellow,
-				EventType.Critical => Colors.White,
-				EventType.Alert => Colors.White,
-				EventType.Emergency => Colors.White,
-				_ => Colors.Black,
+				EventType.Debug => Brushes.White,
+				EventType.Informational => Brushes.Black,
+				EventType.Notice => Brushes.Black,
+				EventType.Warning => Brushes.Black,
+				EventType.Error => Brushes.Yellow,
+				EventType.Critical => Brushes.White,
+				EventType.Alert => Brushes.White,
+				EventType.Emergency => Brushes.White,
+				_ => Brushes.Black,
 			};
 		}
 
-		private static Color CalcBackgroundColor(Event Event)
+		private static Brush CalcBackground(Event Event)
 		{
 			return Event.Type switch
 			{
-				EventType.Debug => Colors.DarkBlue,
-				EventType.Informational => Colors.White,
-				EventType.Notice => Colors.LightYellow,
-				EventType.Warning => Colors.Yellow,
-				EventType.Error => Colors.Red,
-				EventType.Critical => Colors.DarkRed,
-				EventType.Alert => Colors.Purple,
-				EventType.Emergency => Colors.Black,
-				_ => Colors.White,
+				EventType.Debug => Brushes.DarkBlue,
+				EventType.Informational => Brushes.White,
+				EventType.Notice => Brushes.LightYellow,
+				EventType.Warning => Brushes.Yellow,
+				EventType.Error => Brushes.Red,
+				EventType.Critical => Brushes.DarkRed,
+				EventType.Alert => Brushes.Purple,
+				EventType.Emergency => Brushes.Black,
+				_ => Brushes.White,
 			};
 		}
 	}

@@ -16,7 +16,7 @@ namespace LegalLab.Converters
 			if (value is byte[] Bin)
 				return System.Convert.ToBase64String(Bin);
 			else
-				return value.ToString();
+				return value?.ToString();
 		}
 
 		/// <inheritdoc/>

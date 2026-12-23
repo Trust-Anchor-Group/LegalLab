@@ -10,10 +10,12 @@ using NeuroFeatures.NoteCommands;
 using NeuroFeatures.Tags;
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Xml;
 using Waher.Content.Markdown;
@@ -30,15 +32,21 @@ namespace LegalLab.Models.Tokens
 	/// </summary>
 	public class TokenModel : SelectableItem
 	{
+		private const int maxGlyphWidth = 64;       // Pixels
+
 		private readonly DesignModel designModel;
+		private readonly TokensModel tokensModel;
 		private readonly NeuroFeaturesClient client;
 		private readonly Token token;
 		private readonly string language;
-		private NoteCommand[] noteCommands;
-		private TokenDetail[] details;
-		private BitmapImage glyph;
+		private NoteCommand[] noteCommands = null;
+		private KeyValuePair<NoteCommand, int>[] visibleNoteCommands = [];
+		private ObservableCollection<TokenDetail> details = null;
+		private BitmapImage glyph = null;
+		private bool glyphDecoded = false;
 		private string currentState = null;
 		private Variables currentVariables = null;
+		private int noteCommandsNr = 0;
 
 		private readonly Command viewPresentReport;
 		private readonly Command viewHistoryReport;
@@ -50,13 +58,15 @@ namespace LegalLab.Models.Tokens
 		/// <summary>
 		/// Token model.
 		/// </summary>
+		/// <param name="TokensModel">Model of the tokens of the account.</param>
 		/// <param name="Client">Client</param>
 		/// <param name="Token">Neuro-Feature token</param>
 		/// <param name="Language">Language</param>
 		/// <param name="DesignModel">Reference to the design model.</param>
-		private TokenModel(NeuroFeaturesClient Client, Token Token, string Language, DesignModel DesignModel)
+		public TokenModel(TokensModel TokensModel, NeuroFeaturesClient Client, Token Token, string Language, DesignModel DesignModel)
 		{
 			this.designModel = DesignModel;
+			this.tokensModel = TokensModel;
 			this.client = Client;
 			this.token = Token;
 			this.language = Language;
@@ -70,14 +80,32 @@ namespace LegalLab.Models.Tokens
 		}
 
 		/// <summary>
+		/// Updates commands, when the connection has changed.
+		/// </summary>
+		internal void UpdateCommands()
+		{
+			this.viewPresentReport.RaiseCanExecuteChanged();
+			this.viewHistoryReport.RaiseCanExecuteChanged();
+			this.viewStateDiagramReport.RaiseCanExecuteChanged();
+			this.viewProfilingReport.RaiseCanExecuteChanged();
+			this.viewEmbeddedLayout.RaiseCanExecuteChanged();
+			this.executeNoteCommand.RaiseCanExecuteChanged();
+		}
+
+		/// <summary>
 		/// Referenced token.
 		/// </summary>
 		public Token Token => this.token;
 
 		/// <summary>
-		/// Available note commands.
+		/// Available note commands. They are loaded when the token is selected.
 		/// </summary>
 		public NoteCommand[] NoteCommands => this.noteCommands;
+
+		/// <summary>
+		/// Note commands available to the owner in the current context, together with their indices.
+		/// </summary>
+		public KeyValuePair<NoteCommand, int>[] VisibleNoteCommands => this.visibleNoteCommands;
 
 		/// <summary>
 		/// Command for showing the present report.
@@ -109,155 +137,180 @@ namespace LegalLab.Models.Tokens
 		/// </summary>
 		public ParametrizedCommand NoteCommand => this.executeNoteCommand;
 
-		public static async Task<TokenModel> CreateAsync(NeuroFeaturesClient Client, Token Token, string Language, DesignModel DesignModel)
+		/// <summary>
+		/// Token details. They are created when they are shown, as most tokens are only shown in the list of tokens.
+		/// </summary>
+		public ObservableCollection<TokenDetail> Details => this.details ??= this.CreateDetails();
+
+		private ObservableCollection<TokenDetail> CreateDetails()
 		{
-			TokenModel Result = new(Client, Token, Language, DesignModel);
-
-			Result.noteCommands = await Result.token.GetNoteCommands();
-
-			List<TokenDetail> Details =
+			ObservableCollection<TokenDetail> Details =
 			[
-				new TokenDetail("Token ID", Result.token.TokenId, false),
-				new TokenDetail("Token ID Method", Result.token.TokenIdMethod, false),
-				new TokenDetail("Short ID", Result.token.ShortId, false),
-				new TokenDetail("Ordinal", Result.token.Ordinal, false),
-				new TokenDetail("Batch Size", Result.token.BatchSize, false),
-				new TokenDetail("Created", Result.token.Created, false),
-				new TokenDetail("Updated", Result.token.Updated, false),
-				new TokenDetail("Value", Result.token.Value, false),
-				new TokenDetail("Currency", Result.token.Currency, false),
-				new TokenDetail("Expires", Result.token.Expires, false),
-				new TokenDetail("Archivig time (Required, false)", Result.token.ArchiveRequired, false),
-				new TokenDetail("Archivig time (Optional, false)", Result.token.ArchiveOptional, false),
-				new TokenDetail("Signature Timestamp", Result.token.SignatureTimestamp, false),
-				new TokenDetail("Signature", Convert.ToBase64String(Result.token.Signature), false),
-				new TokenDetail("Definition Schema Digest", Convert.ToBase64String(Result.token.DefinitionSchemaDigest), false),
-				new TokenDetail("Definition Schema Hash Function", Result.token.DefinitionSchemaHashFunction, false),
-				new TokenDetail("Creator Can Destroy", Result.token.CreatorCanDestroy, false),
-				new TokenDetail("Owner Can Destroy Batch", Result.token.OwnerCanDestroyBatch, false),
-				new TokenDetail("Owner Can Destroy Individual", Result.token.OwnerCanDestroyIndividual, false),
-				new TokenDetail("Certifier Can Destroy", Result.token.CertifierCanDestroy, false),
-				new TokenDetail("Friendly Name", Result.token.FriendlyName, false),
-				new TokenDetail("Category", Result.token.Category, false),
-				new TokenDetail("Description", await MarkdownToXaml(Result.token.Description), false),
-				new TokenDetail("Glyph", Convert.ToBase64String(Result.token.Glyph), false),
-				new TokenDetail("Glyph Content Type", Result.token.GlyphContentType, false),
-				new TokenDetail("Glyph Width", Result.token.GlyphWidth, false),
-				new TokenDetail("Glyph Height", Result.token.GlyphHeight, false),
-				new TokenDetail("Visibility", Result.token.Visibility, false),
-				new TokenDetail("Creator", Result.token.Creator, false),
-				new TokenDetail("CreatorJid", Result.token.CreatorJid, false),
-				new TokenDetail("Owner", Result.token.Owner, false),
-				new TokenDetail("OwnerJid", Result.token.OwnerJid, false),
-				new TokenDetail("TrustProvider", Result.token.TrustProvider, false),
-				new TokenDetail("TrustProviderJid", Result.token.TrustProviderJid, false),
-				new TokenDetail("Reference", Result.token.Reference, false),
-				new TokenDetail("Definition", Result.token.Definition, false),
-				new TokenDetail("DefinitionLocalName", Result.token.DefinitionParsed?.DocumentElement?.LocalName, false),
-				new TokenDetail("DefinitionNamespace", Result.token.DefinitionNamespace, false),
-				new TokenDetail("CreationContract", Result.token.CreationContract, false),
-				new TokenDetail("CreationContractTemplate", Result.token.CreationContractTemplate, false),
-				new TokenDetail("OwnershipContract", Result.token.OwnershipContract, false)
+				new TokenDetail("Token ID", this.token.TokenId, false),
+				new TokenDetail("Token ID Method", this.token.TokenIdMethod, false),
+				new TokenDetail("Short ID", this.token.ShortId, false),
+				new TokenDetail("Ordinal", this.token.Ordinal, false),
+				new TokenDetail("Batch Size", this.token.BatchSize, false),
+				new TokenDetail("Created", this.token.Created, false),
+				new TokenDetail("Updated", this.token.Updated, false),
+				new TokenDetail("Value", this.token.Value, false),
+				new TokenDetail("Currency", this.token.Currency, false),
+				new TokenDetail("Expires", this.token.Expires, false),
+				new TokenDetail("Archiving time (Required)", this.token.ArchiveRequired, false),
+				new TokenDetail("Archiving time (Optional)", this.token.ArchiveOptional, false),
+				new TokenDetail("Signature Timestamp", this.token.SignatureTimestamp, false),
+				new TokenDetail("Signature", ToBase64(this.token.Signature), false),
+				new TokenDetail("Definition Schema Digest", ToBase64(this.token.DefinitionSchemaDigest), false),
+				new TokenDetail("Definition Schema Hash Function", this.token.DefinitionSchemaHashFunction, false),
+				new TokenDetail("Creator Can Destroy", this.token.CreatorCanDestroy, false),
+				new TokenDetail("Owner Can Destroy Batch", this.token.OwnerCanDestroyBatch, false),
+				new TokenDetail("Owner Can Destroy Individual", this.token.OwnerCanDestroyIndividual, false),
+				new TokenDetail("Certifier Can Destroy", this.token.CertifierCanDestroy, false),
+				new TokenDetail("Friendly Name", this.token.FriendlyName, false),
+				new TokenDetail("Category", this.token.Category, false)
 			];
 
-			foreach (string s in Result.token.Witness)
-				Details.Add(new TokenDetail("Witness", s, false));
+			if (!string.IsNullOrEmpty(this.token.Description))
+				_ = this.RenderDescription(Details, Details.Count);
 
-			foreach (string s in Result.token.CertifierJids)
-				Details.Add(new TokenDetail("CertifierJid", s, false));
+			Details.Add(new TokenDetail("Description", this.token.Description, false));
+			Details.Add(new TokenDetail("Glyph", ToBase64(this.token.Glyph), false));
+			Details.Add(new TokenDetail("Glyph Content Type", this.token.GlyphContentType, false));
+			Details.Add(new TokenDetail("Glyph Width", this.token.GlyphWidth, false));
+			Details.Add(new TokenDetail("Glyph Height", this.token.GlyphHeight, false));
+			Details.Add(new TokenDetail("Visibility", this.token.Visibility, false));
+			Details.Add(new TokenDetail("Creator", this.token.Creator, false));
+			Details.Add(new TokenDetail("CreatorJid", this.token.CreatorJid, false));
+			Details.Add(new TokenDetail("Owner", this.token.Owner, false));
+			Details.Add(new TokenDetail("OwnerJid", this.token.OwnerJid, false));
+			Details.Add(new TokenDetail("TrustProvider", this.token.TrustProvider, false));
+			Details.Add(new TokenDetail("TrustProviderJid", this.token.TrustProviderJid, false));
+			Details.Add(new TokenDetail("Reference", this.token.Reference, false));
+			Details.Add(new TokenDetail("Definition", this.token.Definition, false));
+			Details.Add(new TokenDetail("DefinitionLocalName", string.IsNullOrEmpty(this.token.Definition) ? null :
+				this.token.DefinitionParsed?.DocumentElement?.LocalName, false));
+			Details.Add(new TokenDetail("DefinitionNamespace", this.token.DefinitionNamespace, false));
+			Details.Add(new TokenDetail("CreationContract", this.token.CreationContract, false));
+			Details.Add(new TokenDetail("CreationContractTemplate", this.token.CreationContractTemplate, false));
+			Details.Add(new TokenDetail("OwnershipContract", this.token.OwnershipContract, false));
 
-			foreach (string s in Result.token.CertifierJids)
-				Details.Add(new TokenDetail("CertifierJid", s, false));
+			AddDetails(Details, "Witness", this.token.Witness);
+			AddDetails(Details, "CertifierJid", this.token.CertifierJids);
+			AddDetails(Details, "Certifier", this.token.Certifier);
+			AddDetails(Details, "Valuator", this.token.Valuator);
+			AddDetails(Details, "Assessor", this.token.Assessor);
 
-			foreach (string s in Result.token.Certifier)
-				Details.Add(new TokenDetail("Certifier", s, false));
-
-			foreach (string s in Result.token.Valuator)
-				Details.Add(new TokenDetail("Valuator", s, false));
-
-			foreach (string s in Result.token.Assessor)
-				Details.Add(new TokenDetail("Assessor", s, false));
-
-			foreach (TokenTag Tag in Result.token.Tags)
-				Details.Add(new TokenDetail(Tag.Name, Tag.Value, false));
-
-			if (Result.token.HasStateMachine)
+			if (this.token.Tags is not null)
 			{
-				Details.Add(new TokenDetail("State-Machine Present State", new Button()
-				{
-					Command = Result.viewPresentReport,
-					Content = "Present State...",
-					Margin = new Thickness(10, 2, 10, 2),
-					MinWidth = 150
-				}, false));
-
-				Details.Add(new TokenDetail("State-Machine History", new Button()
-				{
-					Command = Result.viewHistoryReport,
-					Content = "History...",
-					Margin = new Thickness(10, 2, 10, 2),
-					MinWidth = 150
-				}, false));
-
-				Details.Add(new TokenDetail("State-Machine State Diagram", new Button()
-				{
-					Command = Result.viewStateDiagramReport,
-					Content = "State Diagram...",
-					Margin = new Thickness(10, 2, 10, 2),
-					MinWidth = 150
-				}, false));
-
-				Details.Add(new TokenDetail("State-Machine Profiling", new Button()
-				{
-					Command = Result.viewProfilingReport,
-					Content = "Profiling...",
-					Margin = new Thickness(10, 2, 10, 2),
-					MinWidth = 150
-				}, false));
-
-				await Result.AddNoteCommands(Details);
+				foreach (TokenTag Tag in this.token.Tags)
+					Details.Add(new TokenDetail(Tag.Name, Tag.Value, false));
 			}
 
-			if (Result.token.HasEmbeddedLayout)
+			if (this.token.HasStateMachine)
 			{
-				Details.Add(new TokenDetail("Embedded Layout", new Button()
-				{
-					Command = Result.viewEmbeddedLayout,
-					Content = "Layout...",
-					Margin = new Thickness(10, 2, 10, 2),
-					MinWidth = 150
-				}, false));
+				Details.Add(new TokenDetail("State-Machine Present State", CreateButton("Present State...", this.viewPresentReport, null), false));
+				Details.Add(new TokenDetail("State-Machine History", CreateButton("History...", this.viewHistoryReport, null), false));
+				Details.Add(new TokenDetail("State-Machine State Diagram", CreateButton("State Diagram...", this.viewStateDiagramReport, null), false));
+				Details.Add(new TokenDetail("State-Machine Profiling", CreateButton("Profiling...", this.viewProfilingReport, null), false));
 			}
 
-			Result.details = [.. Details];
+			if (this.HasEmbeddedLayout)
+				Details.Add(new TokenDetail("Embedded Layout", CreateButton("Layout...", this.viewEmbeddedLayout, null), false));
 
-			return Result;
+			this.AddNoteCommands(Details);
+
+			return Details;
+		}
+
+		private static string ToBase64(byte[] Data)
+		{
+			return Data is null ? null : Convert.ToBase64String(Data);
+		}
+
+		private static void AddDetails(ObservableCollection<TokenDetail> Details, string Name, string[] Values)
+		{
+			if (Values is not null)
+			{
+				foreach (string Value in Values)
+					Details.Add(new TokenDetail(Name, Value, false));
+			}
+		}
+
+		private static Button CreateButton(string Text, ICommand Command, object Parameter)
+		{
+			return new Button()
+			{
+				Command = Command,
+				CommandParameter = Parameter,
+				Content = Text,
+				Margin = new Thickness(10, 2, 10, 2),
+				MinWidth = 150
+			};
 		}
 
 		/// <summary>
-		/// Updates visible note commands, based on the current context.
+		/// Renders the description of the token. The Markdown is shown until it has been rendered.
 		/// </summary>
-		public async Task UpdateNoteCommands()
+		/// <param name="Details">Token details.</param>
+		/// <param name="Index">Index of the description.</param>
+		private async Task RenderDescription(ObservableCollection<TokenDetail> Details, int Index)
 		{
-			List<TokenDetail> Details = [];
-
-			foreach (TokenDetail Detail in this.details)
+			try
 			{
-				if (!Detail.NoteCommand)
-					Details.Add(Detail);
+				string Xaml = await Task.Run(async () =>
+				{
+					MarkdownDocument Doc = await MarkdownDocument.CreateAsync(this.token.Description);
+					return await Doc.GenerateXAML();
+				});
+
+				Details[Index] = new TokenDetail("Description", Xaml.ParseSimple(), false);
 			}
-
-			await this.AddNoteCommands(Details);
-
-			await MainWindow.UpdateGui(() =>
+			catch (Exception ex)
 			{
-				this.Details = [.. Details];
-				return Task.CompletedTask;
-			});
+				Log.Exception(ex);
+			}
 		}
 
+		/// <summary>
+		/// Updates visible note commands, based on the current context. Has to be called from the GUI thread.
+		/// </summary>
+		/// <returns>If the visible note commands have changed.</returns>
+		public async Task<bool> UpdateNoteCommands()
+		{
+			if (!this.token.HasStateMachine)
+				return false;
+
+			int Nr = ++this.noteCommandsNr;
+
+			KeyValuePair<NoteCommand, int>[] Commands = await Task.Run(() => this.GetContextSpecificNoteCommands(true));
+
+			// If the context has changed since, the commands are being evaluated again.
+
+			if (Nr != this.noteCommandsNr || Commands.SequenceEqual(this.visibleNoteCommands))
+				return false;
+
+			this.visibleNoteCommands = Commands;
+
+			if (this.details is not null)
+			{
+				for (int i = this.details.Count - 1; i >= 0 && this.details[i].NoteCommand; i--)
+					this.details.RemoveAt(i);
+
+				this.AddNoteCommands(this.details);
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Gets the note commands available in the current context.
+		/// </summary>
+		/// <param name="IsOwner">If the commands are to be used by the owner of the token.</param>
+		/// <returns>Available note commands, together with their indices.</returns>
 		public async Task<KeyValuePair<NoteCommand, int>[]> GetContextSpecificNoteCommands(bool IsOwner)
 		{
+			this.noteCommands ??= await this.token.GetNoteCommands();
+
 			Variables v = new()
 			{
 				["State"] = this.currentState,
@@ -304,50 +357,39 @@ namespace LegalLab.Models.Tokens
 			return [.. Result];
 		}
 
-		private async Task AddNoteCommands(List<TokenDetail> Details)
+		private void AddNoteCommands(ObservableCollection<TokenDetail> Details)
 		{
-			KeyValuePair<NoteCommand, int>[] Commands = await this.GetContextSpecificNoteCommands(true);
-
-			foreach (KeyValuePair<NoteCommand, int> P in Commands)
+			foreach (KeyValuePair<NoteCommand, int> P in this.visibleNoteCommands)
 			{
-				NoteCommand NoteCommand = P.Key;
-				int i = P.Value;
-
-				Details.Add(new TokenDetail(NoteCommand.ToolTip?.Find(this.language), new Button()
-				{
-					Command = this.executeNoteCommand,
-					CommandParameter = i,
-					Content = NoteCommand.Title?.Find(this.language),
-					Margin = new Thickness(10, 2, 10, 2),
-					MinWidth = 150
-				}, true));
+				Details.Add(new TokenDetail(P.Key.ToolTip?.Find(this.language),
+					CreateButton(P.Key.Title?.Find(this.language), this.executeNoteCommand, P.Value), true));
 			}
 		}
 
-		private static async Task<object> MarkdownToXaml(string Markdown)
-		{
-			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown);
-			string Xaml = await Doc.GenerateXAML();
-			return Xaml.ParseSimple();
-		}
-
 		/// <summary>
-		/// Token glyph.
+		/// Token glyph. It is decoded when it is shown, and can be decoded by another thread than the GUI thread.
 		/// </summary>
 		public BitmapImage Glyph
 		{
 			get
 			{
-				if (this.glyph is null && this.token.Glyph is not null)
+				if (!this.glyphDecoded)
 				{
-					BitmapImage Result = new();
-					Result.BeginInit();
-					Result.CreateOptions = BitmapCreateOptions.None;
-					Result.CacheOption = BitmapCacheOption.Default;
-					Result.StreamSource = new MemoryStream(this.token.Glyph);
-					Result.EndInit();
+					byte[] Encoded = this.token.Glyph;
 
-					this.glyph = Result;
+					if (Encoded is not null && Encoded.Length > 0)
+					{
+						try
+						{
+							this.glyph = Encoded.ToBitmapImage(this.token.GlyphWidth > maxGlyphWidth ? maxGlyphWidth : 0);
+						}
+						catch (Exception ex)
+						{
+							Log.Warning("Unable to show glyph of token: " + ex.Message, this.token.TokenId);
+						}
+					}
+
+					this.glyphDecoded = true;
 				}
 
 				return this.glyph;
@@ -405,21 +447,13 @@ namespace LegalLab.Models.Tokens
 		public ContractVisibility Visibility => this.token.Visibility;
 
 		/// <summary>
-		/// Token details.
+		/// If the token has an embedded layout.
 		/// </summary>
-		public TokenDetail[] Details
-		{
-			get => this.details;
-			set
-			{
-				this.details = value;
-				this.RaisePropertyChanged(nameof(this.Details));
-			}
-		}
+		public bool HasEmbeddedLayout => !string.IsNullOrEmpty(this.token.Definition) && this.token.HasEmbeddedLayout;
 
 		private bool CanExecuteViewStateMachineReport()
 		{
-			return this.token.HasStateMachine;
+			return this.token.HasStateMachine && this.tokensModel.IsConnected;
 		}
 
 		private async Task ExecuteViewPresentReport()
@@ -474,7 +508,7 @@ namespace LegalLab.Models.Tokens
 
 		private bool CanExecuteViewEmbeddedLayout()
 		{
-			return this.token?.HasEmbeddedLayout ?? false;
+			return this.HasEmbeddedLayout && this.tokensModel.IsConnected;
 		}
 
 		private async Task ExecuteViewEmbeddedLayout()
@@ -487,6 +521,7 @@ namespace LegalLab.Models.Tokens
 		{
 			return
 				this.token.HasStateMachine &&
+				this.tokensModel.IsConnected &&
 				this.noteCommands is not null &&
 				(Parameter is null ||
 				(Parameter is int i &&
@@ -515,7 +550,7 @@ namespace LegalLab.Models.Tokens
 							ContractParametersModel Model = new(Command.Parameters, null, this.language, this.designModel);
 							ParametersDialog Dialog = new(Command.Title.Find(this.language), Model)
 							{
-								Owner = MainWindow.currentInstance
+								Owner = MainWindow.DialogOwner
 							};
 
 							await Model.Start();
@@ -600,7 +635,7 @@ namespace LegalLab.Models.Tokens
 		}
 
 		/// <summary>
-		/// Event raised when a note has been added.
+		/// Event raised when a note has been added. It is not raised by the GUI thread.
 		/// </summary>
 		public event EventHandler NoteAdded;
 

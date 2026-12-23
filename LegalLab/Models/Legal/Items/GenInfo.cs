@@ -5,8 +5,10 @@
 	/// </summary>
 	/// <param name="Name">Name</param>
 	/// <param name="Value">Value</param>
-	public class GenInfo(string Name, string Value)
+	public class GenInfo(string Name, string Value) : Model
 	{
+		private string @value = Value;
+
 		/// <summary>
 		/// Name
 		/// </summary>
@@ -15,6 +17,14 @@
 		/// <summary>
 		/// Value
 		/// </summary>
-		public string Value { get; internal set; } = Value;
+		public string Value
+		{
+			get => this.@value;
+			internal set
+			{
+				this.@value = value;
+				this.RaisePropertyChanged(nameof(this.Value));
+			}
+		}
 	}
 }

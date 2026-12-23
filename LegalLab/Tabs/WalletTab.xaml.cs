@@ -1,4 +1,5 @@
-﻿using System.Windows.Controls;
+﻿using LegalLab.Models.Items;
+using System.Windows.Controls;
 
 namespace LegalLab.Tabs
 {
@@ -10,6 +11,8 @@ namespace LegalLab.Tabs
 		public WalletTab()
 		{
 			this.InitializeComponent();
+
+			this.AccountEventListView.SelectionChanged += SelectableItem.List_SelectionChanged;
 		}
 	}
 }

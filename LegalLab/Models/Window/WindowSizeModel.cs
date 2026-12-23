@@ -17,7 +17,6 @@ namespace LegalLab.Models.Window
 		private readonly PersistedProperty<double> left;
 		private readonly PersistedProperty<double> top;
 		private readonly PersistedProperty<long> tabIndex;
-		private bool skipNextPosition = false;
 
 		/// <summary>
 		/// Main window size model
@@ -103,24 +102,21 @@ namespace LegalLab.Models.Window
 		/// <summary>
 		/// Starts the model.
 		/// </summary>
-		public override Task Start()
+		public override async Task Start()
 		{
-			MainWindow.UpdateGui(() =>
+			await MainWindow.UpdateGui(() =>
 			{
-				this.skipNextPosition = double.IsNaN(MainWindow.currentInstance.Left);
-
-				MainWindow.currentInstance.WindowState = this.State;
-
-				if (this.Left > -25600)
+				if (this.Left > -25600 && this.Top > -25600)    // Not a number, if no position has been stored.
+				{
+					MainWindow.currentInstance.WindowStartupLocation = WindowStartupLocation.Manual;
 					MainWindow.currentInstance.Left = this.Left;
-
-				if (this.Top > -25600)
 					MainWindow.currentInstance.Top = this.Top;
+				}
 
 				MainWindow.currentInstance.Width = this.Width;
 				MainWindow.currentInstance.Height = this.Height;
+				MainWindow.currentInstance.WindowState = this.State == WindowState.Minimized ? WindowState.Normal : this.State;
 				MainWindow.currentInstance.TabControl.SelectedIndex = this.TabIndex;
-				MainWindow.currentInstance.Visibility = Visibility.Visible;
 
 				MainWindow.currentInstance.SizeChanged += this.WindowSizeChanged;
 				MainWindow.currentInstance.LocationChanged += this.WindowLocationChanged;
@@ -130,7 +126,7 @@ namespace LegalLab.Models.Window
 				return Task.CompletedTask;
 			});
 
-			return base.Start();
+			await base.Start();
 		}
 
 		/// <summary>
@@ -148,49 +144,45 @@ namespace LegalLab.Models.Window
 
 		private void WindowSizeChanged(object sender, SizeChangedEventArgs e)
 		{
-			if (MainWindow.currentInstance.WindowState == WindowState.Normal)
-			{
-				if (e.WidthChanged && e.NewSize.Width > 0)
-					this.Width = e.NewSize.Width;
-
-				if (e.HeightChanged && e.NewSize.Height > 0)
-					this.Height = e.NewSize.Height;
-			}
+			this.BoundsChanged();
 		}
 
 		private void WindowLocationChanged(object sender, EventArgs e)
 		{
-			if (MainWindow.currentInstance.WindowState == WindowState.Normal)
-			{
-				if (this.skipNextPosition)
-				{
-					if (MainWindow.currentInstance.Left != this.Left)
-						MainWindow.currentInstance.Left = this.Left;
-
-					if (MainWindow.currentInstance.Top != this.Top)
-						MainWindow.currentInstance.Top = this.Top;
-				
-					this.skipNextPosition = false;
-				}
-				else
-				{
-					if (MainWindow.currentInstance.Left > -25600)
-						this.Left = MainWindow.currentInstance.Left;
-
-					if (MainWindow.currentInstance.Top > -25600)
-						this.Top = MainWindow.currentInstance.Top;
-				}
-			}
+			this.BoundsChanged();
 		}
 
 		private void WindowStateChanged(object sender, EventArgs e)
 		{
-			this.State = MainWindow.currentInstance.WindowState;
+			WindowState State = MainWindow.currentInstance.WindowState;
+
+			if (State != WindowState.Minimized)     // The window would open minimized the next time, otherwise.
+				this.State = State;
+
+			this.BoundsChanged();
+		}
+
+		private void BoundsChanged()
+		{
+			// A minimized or maximized window does not have the size it is given when it is restored.
+
+			MainWindow Window = MainWindow.currentInstance;
+			Rect Bounds = Window.WindowState == WindowState.Normal ?
+				new Rect(Window.Left, Window.Top, Window.ActualWidth, Window.ActualHeight) : Window.RestoreBounds;
+
+			if (Bounds.Width > 0 && Bounds.Height > 0 && Bounds.Left > -25600 && Bounds.Top > -25600)
+			{
+				this.Left = Bounds.Left;
+				this.Top = Bounds.Top;
+				this.Width = Bounds.Width;
+				this.Height = Bounds.Height;
+			}
 		}
 
 		private void TabIndexChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
 		{
-			this.TabIndex = MainWindow.currentInstance.TabControl.SelectedIndex;
+			if (e.OriginalSource == MainWindow.currentInstance.TabControl)      // Lists in the tabs raise the same event.
+				this.TabIndex = MainWindow.currentInstance.TabControl.SelectedIndex;
 		}
 	}
 }

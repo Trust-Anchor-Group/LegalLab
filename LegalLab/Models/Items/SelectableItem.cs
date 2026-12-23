@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Windows.Controls;
 
 namespace LegalLab.Models.Items
 {
@@ -50,6 +51,30 @@ namespace LegalLab.Models.Items
 						this.OnSelected();
 					else
 						this.OnDeselected();
+				}
+			}
+		}
+
+		/// <summary>
+		/// Selects and deselects items when the selection in a list changes. Rows only exist for the items that are visible. Items
+		/// that are not visible are therefore neither selected, nor deselected, by their rows.
+		/// </summary>
+		/// <param name="sender">List in which the selection has changed.</param>
+		/// <param name="e">Event arguments.</param>
+		internal static void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+		{
+			if (e.OriginalSource == sender)
+			{
+				foreach (object Item in e.RemovedItems)
+				{
+					if (Item is SelectableItem SelectableItem)
+						SelectableItem.IsSelected = false;
+				}
+
+				foreach (object Item in e.AddedItems)
+				{
+					if (Item is SelectableItem SelectableItem)
+						SelectableItem.IsSelected = true;
 				}
 			}
 		}

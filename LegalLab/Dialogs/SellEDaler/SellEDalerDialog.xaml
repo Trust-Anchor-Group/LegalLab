@@ -5,7 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 		xmlns:model="clr-namespace:LegalLab.Dialogs.SellEDaler"
         mc:Ignorable="d" FocusManager.FocusedElement="{Binding ElementName=ServiceProvider}"
-        Width="500" Height="375" Background="#FFE5E5E5" Title="Sell eDaler®">
+        Width="500" Height="375" Background="#FFE5E5E5" Title="Sell eDaler®"
+        WindowStartupLocation="CenterOwner">
 	<DockPanel Margin="10,10,10,0" LastChildFill="True">
 		<Label Content="Select Service Provider:" DockPanel.Dock="Top"/>
 		<ComboBox Name="ServiceProvider" SelectedValue="{Binding SelectedServiceProvider}" Height="160"

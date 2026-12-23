@@ -1,8 +1,8 @@
-﻿using LegalLab.Models.Script;
+﻿using LegalLab.Extensions;
+using LegalLab.Models.Script;
 using Microsoft.Win32;
 using SkiaSharp;
 using System;
-using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,12 +10,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml;
 using Waher.Content.Markdown;
 using Waher.Content.Markdown.Model;
 using Waher.Content.Markdown.Wpf;
-using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Persistence;
 using Waher.Runtime.Inventory;
@@ -45,7 +45,9 @@ namespace LegalLab.Models.XmlEditor
 		private readonly Command saveDocument;
 		private readonly Command exportDatabase;
 
+		private readonly SemaphoreSlim visualizing = new(1);
 		private Timer timer = null;
+		private int visualizationNr = 0;
 
 		/// <summary>
 		/// Interaction logic for the XML editor view.
@@ -55,6 +57,7 @@ namespace LegalLab.Models.XmlEditor
 			: base()
 		{
 			this.scrollViewer = ScrollViewer;
+			this.scrollViewer.SizeChanged += this.ScrollViewer_SizeChanged;
 
 			this.xml = new Property<string>(nameof(this.Xml), string.Empty, this);
 			this.fileName = new Property<string>(nameof(this.FileName), string.Empty, this);
@@ -93,35 +96,32 @@ namespace LegalLab.Models.XmlEditor
 			set
 			{
 				this.selectedZoom.Value = value;
-				this.CalcZoom(value, null, null);
+				this.CalcZoom();
 			}
 		}
 
-		private void CalcZoom(double SelectedZoom, double? ActualWidth, double? ActualHeight)
+		private void CalcZoom()
 		{
-			if (SelectedZoom <= 0)
-			{
-				if (this.Visualization is not FrameworkElement Element)
-					this.Zoom = 1;
-				else
-				{
-					double AvailableWidth = this.scrollViewer.ViewportWidth;
-					double AvailableHeight = this.scrollViewer.ViewportHeight;
-
-					ActualWidth ??= Element.ActualWidth;
-					ActualHeight ??= Element.ActualHeight;
-
-					if (ActualWidth.Value > 0 && ActualHeight.Value > 0)
-					{
-						double ScaleWidth = AvailableWidth / ActualWidth.Value;
-						double ScaleHeight = AvailableHeight / ActualHeight.Value;
-
-						this.Zoom = Math.Min(ScaleWidth, ScaleHeight);
-					}
-				}
-			}
+			if (this.SelectedZoom > 0)
+				this.Zoom = this.SelectedZoom;
+			else if (this.Visualization is not FrameworkElement Element)
+				this.Zoom = 1;
 			else
-				this.Zoom = SelectedZoom;
+			{
+				// The size of an image is known, even if it has not been shown yet. The zoom is not changed, if the size is not known.
+
+				double Width = double.IsNaN(Element.Width) ? Element.ActualWidth : Element.Width;
+				double Height = double.IsNaN(Element.Height) ? Element.ActualHeight : Element.Height;
+
+				if (Width > 0 && Height > 0 && this.scrollViewer.ActualWidth > 0 && this.scrollViewer.ActualHeight > 0)
+					this.Zoom = Math.Min(this.scrollViewer.ActualWidth / Width, this.scrollViewer.ActualHeight / Height);
+			}
+		}
+
+		private void ScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+		{
+			if (this.SelectedZoom <= 0 && this.Visualization is Image)
+				this.CalcZoom();
 		}
 
 		/// <summary>
@@ -171,137 +171,31 @@ namespace LegalLab.Models.XmlEditor
 		{
 			try
 			{
-				double? ActualWidth = null;
-				double? ActualHeight = null;
-				object Visualization = null;
-				IXmlVisualizer Visualizer = null;
-				Exception XmlParsingException = null;
-				XmlDocument Doc = null;
-				Variables Variables = null;
+				int Nr = Interlocked.Increment(ref this.visualizationNr);
 
-				if (!string.IsNullOrWhiteSpace(this.Xml))
+				// Visualizers may compare the document with the previous one. Documents are therefore visualized one at a time.
+
+				await this.visualizing.WaitAsync();
+				try
 				{
-					try
+					if (Nr != this.visualizationNr)
+						return;     // The document has been changed again, while waiting.
+
+					string Xml = this.Xml;
+					Func<object> CreateVisualization = await Task.Run(() => PrepareVisualization(Xml));
+
+					await MainWindow.UpdateGui(() =>
 					{
-						Doc = new()
-						{
-							PreserveWhitespace = true
-						};
+						if (Nr == this.visualizationNr)
+							this.ShowVisualization(CreateVisualization);
 
-						Doc.LoadXml(this.Xml);
-
-						Visualizer = Types.FindBest<IXmlVisualizer, XmlDocument>(Doc);
-
-						if (Visualizer is not null)
-						{
-							Variables = ScriptModel.Variables ?? [];
-							Visualization = await Visualizer.TransformXml(Doc, Variables);
-						}
-					}
-					catch (Exception ex)
-					{
-						XmlParsingException = ex;
-					}
+						return Task.CompletedTask;
+					});
 				}
-
-				await MainWindow.UpdateGui(async () =>
+				finally
 				{
-					try
-					{
-						if (Visualization is null)
-						{
-							if (Doc is null)
-							{
-								this.Visualization = new TextBlock()
-								{
-									Text = "No visualizer available for this type of XML document.",
-									HorizontalAlignment = HorizontalAlignment.Center,
-									VerticalAlignment = VerticalAlignment.Center
-								};
-							}
-							else if (XmlParsingException is not null)
-							{
-								StringBuilder sb = new();
-
-								if (XmlParsingException is XmlException XmlException)
-								{
-									sb.Append("Line: ");
-									sb.AppendLine(XmlException.LineNumber.ToString());
-									sb.Append("Position: ");
-									sb.AppendLine(XmlException.LinePosition.ToString());
-									sb.AppendLine();
-								}
-
-								sb.Append(XmlParsingException.Message);
-
-								StackPanel View = new();
-								View.Children.Add(new TextBlock()
-								{
-									Text = sb.ToString(),
-									Foreground = System.Windows.Media.Brushes.Red,
-									HorizontalAlignment = HorizontalAlignment.Center,
-									VerticalAlignment = VerticalAlignment.Center
-								});
-
-								this.Visualization = View;
-							}
-							else
-								this.Visualization = null;
-						}
-						if (Visualization is PixelInformation Pixels)
-						{
-							this.Show(Pixels);
-							ActualWidth = Pixels.Width;
-							ActualHeight = Pixels.Height;
-						}
-						else if (Visualization is Graph Graph)
-						{
-							Pixels = Graph.CreatePixels(Variables ?? []);
-							this.Show(Pixels);
-							ActualWidth = Pixels.Width;
-							ActualHeight = Pixels.Height;
-						}
-						else if (Visualization is SKImage Image)
-						{
-							Pixels = PixelInformation.FromImage(Image);
-							Image.Dispose();
-							this.Show(Pixels);
-							ActualWidth = Pixels.Width;
-							ActualHeight = Pixels.Height;
-						}
-						else if (Visualization is MarkdownDocument Markdown)
-						{
-							string Xaml = await Markdown.GenerateXAML();
-							this.Visualization = XamlReader.Parse(Xaml);
-						}
-						else if (Visualization is string s)
-						{
-							this.Visualization = new TextBlock()
-							{
-								Text = s,
-								HorizontalAlignment = HorizontalAlignment.Center,
-								VerticalAlignment = VerticalAlignment.Center
-							};
-						}
-						else
-							this.Visualization = Visualization;
-					}
-					catch (Exception ex)
-					{
-						StackPanel View = new();
-						View.Children.Add(new TextBlock()
-						{
-							Text = ex.Message,
-							Foreground = System.Windows.Media.Brushes.Red,
-							HorizontalAlignment = HorizontalAlignment.Center,
-							VerticalAlignment = VerticalAlignment.Center
-						});
-
-						this.Visualization = View;
-					}
-
-					this.CalcZoom(this.SelectedZoom, ActualWidth, ActualHeight);
-				});
+					this.visualizing.Release();
+				}
 			}
 			catch (Exception ex)
 			{
@@ -309,20 +203,120 @@ namespace LegalLab.Models.XmlEditor
 			}
 		}
 
-		private void Show(PixelInformation Pixels)
+		private void ShowVisualization(Func<object> CreateVisualization)
 		{
-			BitmapImage BitmapImage;
-			byte[] Bin = Pixels.EncodeAsPng();
+			object Previous = this.Visualization;
+			object Next;
 
-			using MemoryStream ms = new(Bin);
+			try
+			{
+				Next = CreateVisualization();
+			}
+			catch (Exception ex)
+			{
+				Next = CreateText(ex.Message, Brushes.Red, VerticalAlignment.Top);
+			}
 
-			BitmapImage = new BitmapImage();
-			BitmapImage.BeginInit();
-			BitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-			BitmapImage.StreamSource = ms;
-			BitmapImage.EndInit();
+			if (Next != Previous)
+			{
+				this.Visualization = Next;
 
-			this.Visualization = new Image()
+				// If images are scaled to fit, texts shown afterwards should still be readable.
+
+				if (this.SelectedZoom <= 0 && (Next is TextBlock || (Previous is Image && Next is not Image)))
+					this.Zoom = 1;
+				else
+					this.CalcZoom();
+			}
+		}
+
+		/// <summary>
+		/// Does everything that has to be done to visualize a document, except creating controls. It is not called by the GUI thread,
+		/// as it can take time to parse and render large documents.
+		/// </summary>
+		/// <param name="Xml">XML document.</param>
+		/// <returns>Method that creates the control visualizing the document. It will be called by the GUI thread.</returns>
+		private static async Task<Func<object>> PrepareVisualization(string Xml)
+		{
+			if (string.IsNullOrWhiteSpace(Xml))
+				return () => null;
+
+			try
+			{
+				XmlDocument Doc = new()
+				{
+					PreserveWhitespace = true
+				};
+
+				Doc.LoadXml(Xml);
+
+				IXmlVisualizer Visualizer = Types.FindBest<IXmlVisualizer, XmlDocument>(Doc);
+
+				if (Visualizer is null)
+					return () => CreateText("No visualizer available for this type of XML document.", null, VerticalAlignment.Center);
+
+				Variables Variables = ScriptModel.Variables ?? [];
+				object Visualization = await Visualizer.TransformXml(Doc, Variables);
+
+				if (Visualization is PixelInformation Pixels)
+					return ShowImage(Pixels);
+				else if (Visualization is Graph Graph)
+					return ShowImage(Graph.CreatePixels(Variables));
+				else if (Visualization is SKImage Image)
+				{
+					Pixels = PixelInformation.FromImage(Image);
+					Image.Dispose();
+					return ShowImage(Pixels);
+				}
+				else if (Visualization is MarkdownDocument Markdown)
+				{
+					string Xaml = await Markdown.GenerateXAML();
+					return () => XamlReader.Parse(Xaml);
+				}
+				else if (Visualization is string s)
+					return () => CreateText(s, null, VerticalAlignment.Center);
+				else
+					return () => Visualization;
+			}
+			catch (Exception ex)
+			{
+				StringBuilder sb = new();
+
+				if (ex is XmlException XmlException)
+				{
+					sb.Append("Line: ");
+					sb.AppendLine(XmlException.LineNumber.ToString());
+					sb.Append("Position: ");
+					sb.AppendLine(XmlException.LinePosition.ToString());
+					sb.AppendLine();
+				}
+
+				sb.Append(ex.Message);
+
+				return () => CreateText(sb.ToString(), Brushes.Red, VerticalAlignment.Top);
+			}
+		}
+
+		private static TextBlock CreateText(string Text, Brush Color, VerticalAlignment VerticalAlignment)
+		{
+			TextBlock Result = new()
+			{
+				Text = Text,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment
+			};
+
+			if (Color is not null)
+				Result.Foreground = Color;
+
+			return Result;
+		}
+
+		private static Func<object> ShowImage(PixelInformation Pixels)
+		{
+			BitmapImage BitmapImage = Pixels.EncodeAsPng().ToBitmapImage();
+
+			return () => new Image()
 			{
 				Source = BitmapImage,
 				Width = Pixels.Width,
@@ -357,36 +351,17 @@ namespace LegalLab.Models.XmlEditor
 			set
 			{
 				this.editorWidth.Value = Math.Max(value, 50);
-				this.CalcZoom(this.SelectedZoom, null, null);
+				this.CalcZoom();
 			}
 		}
 
 		/// <summary>
 		/// Starts the model.
 		/// </summary>
-		public override async Task Start()
+		public override Task Start()
 		{
-			this.SetDataContext();
-			await base.Start();
-		}
-
-		private async void SetDataContext()
-		{
-			try
-			{
-				while (MainWindow.currentInstance.XmlEditorTab is null)
-					await Task.Delay(100);
-
-				await MainWindow.UpdateGui(() =>
-				{
-					MainWindow.currentInstance.XmlEditorTab.DataContext = this;
-					return Task.CompletedTask;
-				});
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			MainWindow.currentInstance.XmlEditorTab.DataContext = this;
+			return base.Start();
 		}
 
 		/// <summary>
@@ -415,11 +390,7 @@ namespace LegalLab.Models.XmlEditor
 					"Confirm", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
 				{
 					case MessageBoxResult.Yes:
-						bool? Result = await this.SaveXml();
-						if (!Result.HasValue)
-							return false;
-						else
-							return true;
+						return await this.SaveXml();
 
 					case MessageBoxResult.No:
 						return true;
@@ -486,7 +457,11 @@ namespace LegalLab.Models.XmlEditor
 			await this.SaveXml();
 		}
 
-		private async Task<bool?> SaveXml()
+		/// <summary>
+		/// Saves the document.
+		/// </summary>
+		/// <returns>If the document was saved. It is not saved, if the user cancels, or if an error occurs.</returns>
+		private async Task<bool> SaveXml()
 		{
 			try
 			{
@@ -504,19 +479,24 @@ namespace LegalLab.Models.XmlEditor
 				};
 
 				bool? Result = Dialog.ShowDialog(MainWindow.currentInstance);
-				if (Result.HasValue && Result.Value)
-				{
-					await Files.WriteAllTextAsync(Dialog.FileName, this.Xml);
+				if (!Result.HasValue || !Result.Value)
+					return false;
 
-					this.FileName = Dialog.FileName;
-				}
+				string Xml = this.Xml;
 
-				return Result;
+				await Files.WriteAllTextAsync(Dialog.FileName, Xml);
+
+				this.FileName = Dialog.FileName;
+
+				if (this.Xml == Xml)
+					this.Changed = false;
+
+				return true;
 			}
 			catch (Exception ex)
 			{
 				MainWindow.ErrorBox(ex.Message);
-				return null;
+				return false;
 			}
 		}
 
@@ -526,62 +506,40 @@ namespace LegalLab.Models.XmlEditor
 		public ICommand ExportDatabase => this.exportDatabase;
 
 		/// <summary>
-		/// Saves a document.
+		/// Exports the database to XML, which is shown in the editor.
 		/// </summary>
 		public async Task ExecuteExportDatabase()
 		{
-			await this.ExportDatabaseToXml();
-		}
-
-		private async Task<bool?> ExportDatabaseToXml()
-		{
 			try
 			{
-				if (this.Changed)
-				{
-					switch (MessageBox.Show("You have unsaved changes. Do you want to save your changes first?", "Confirm", MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
-					{
-						case MessageBoxResult.Yes:
-							bool? Result = await this.SaveXml();
-							if (!Result.HasValue || !Result.Value)
-								return null;
-							break;
-
-						case MessageBoxResult.No:
-							break;
-
-						case MessageBoxResult.Cancel:
-						default:
-							return null;
-					}
-				}
+				if (!await this.CanContinue())
+					return;
 
 				MainWindow.MouseHourglass();
 				try
 				{
-					StringBuilder Xml = new();
-					XmlWriter XmlOutput = XmlWriter.Create(Xml, XML.WriterSettings(true, true));
-					using XmlDatabaseExport Output = new(XmlOutput, 256);
+					this.Xml = await Task.Run(async () =>
 					{
-						await Database.Export(Output);
-					}
+						StringBuilder sb = new();
 
-					XmlOutput.Close();
-					XmlOutput.Flush();
-					this.Xml = Xml.ToString();
+						using (XmlDatabaseExport Output = new(sb, true, 256))
+						{
+							await Database.Export(Output);
+						}
+
+						return sb.ToString();
+					});
+
 					this.Changed = false;
 				}
 				finally
 				{
 					MainWindow.MouseDefault();
 				}
-
-				return true;
 			}
 			catch (Exception ex)
 			{
 				MainWindow.ErrorBox(ex.Message);
-				return null;
 			}
 		}
 

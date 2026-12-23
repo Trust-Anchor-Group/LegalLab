@@ -32,7 +32,7 @@
 			</StackPanel>
         </ScrollViewer>
         <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding SelectedItem, Converter={conv:VisibleIfNotNull}}">
-            <Grid Margin="10" DataContext="{Binding SelectedItem}" Visibility="{Binding SelectedItem, Converter={conv:VisibleIfNotNull}}">
+            <Grid Margin="10" DataContext="{Binding SelectedItem}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
@@ -62,7 +62,8 @@
                 <TextBox Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="5" Text="{Binding Message, Mode=OneWay}" IsReadOnly="True"/>
             </Grid>
         </StackPanel>
-        <ListView HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Visible" 
+        <ListView Name="AccountEventListView" HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   ItemsSource="{Binding Events}" DockPanel.Dock="Right" SelectionMode="Single">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">

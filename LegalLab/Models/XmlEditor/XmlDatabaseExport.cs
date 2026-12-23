@@ -7,6 +7,7 @@ using System.Xml;
 using Waher.Content;
 using Waher.Content.Xml;
 using Waher.Events;
+using Waher.Networking.XMPP.Contracts;
 using Waher.Persistence;
 using Waher.Persistence.Serialization;
 
@@ -19,6 +20,10 @@ namespace LegalLab.Models.XmlEditor
 	/// <param name="BinaryDataSizeLimit">Size limit of binary data fields. If larger, only a byte count will be presented.</param>
 	public class XmlDatabaseExport(XmlWriter Output, int BinaryDataSizeLimit) : IDatabaseExportFilter, IDisposable
 	{
+		// Names of settings containing keys, or contract secrets, contain the namespace of the contracts client.
+
+		private static readonly string keySettings = typeof(ContractsClient).Namespace + ".";
+
 		private readonly XmlWriter output = Output;
 		private readonly int binaryDataSizeLimit = BinaryDataSizeLimit;
 		private bool disposeWriter;
@@ -140,9 +145,9 @@ namespace LegalLab.Models.XmlEditor
 			if (!Object.TryGetFieldValue("Key", out object Value) || Value is not string Key)
 				return true;
 			
-			if (Key.StartsWith(MainWindow.NetworkModel.Legal.Contracts.ContractKeySettingsPrefix, StringComparison.Ordinal) ||
-				Key.StartsWith(MainWindow.NetworkModel.Legal.Contracts.KeySettingsPrefix, StringComparison.Ordinal) ||
-				Key.Contains("Password"))
+			if (Key.Contains(keySettings, StringComparison.Ordinal) ||
+				Key.Contains("Password") ||
+				Key.Contains("Secret"))
 			{
 				return false;
 			}

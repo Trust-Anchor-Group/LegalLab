@@ -34,6 +34,15 @@ namespace LegalLab.Models.Items
 		public ICommand MoveDown => this.moveDown;
 
 		/// <summary>
+		/// Updates commands, when the order of the items has changed.
+		/// </summary>
+		internal void OrderChanged()
+		{
+			this.moveUp.RaiseCanExecuteChanged();
+			this.moveDown.RaiseCanExecuteChanged();
+		}
+
+		/// <summary>
 		/// If the item can be moved up.
 		/// </summary>
 		/// <returns>If the item can move up.</returns>

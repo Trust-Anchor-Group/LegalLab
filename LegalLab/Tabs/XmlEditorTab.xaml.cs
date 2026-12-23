@@ -1,9 +1,9 @@
 ﻿using LegalLab.Models.XmlEditor;
 using System;
 using System.ComponentModel;
-using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
-using Waher.Events;
+using System.Windows.Threading;
 
 namespace LegalLab.Tabs
 {
@@ -12,41 +12,39 @@ namespace LegalLab.Tabs
 	/// </summary>
 	public partial class XmlEditorTab : UserControl, ISelectableTab
 	{
-		private XmlEditorModel xmlEditorModel;
+		private XmlEditorModel xmlEditorModel = null;
 		private bool updatingFromModel = false;
 		private bool updatingFromEditor = false;
 
 		public XmlEditorTab()
 		{
 			this.InitializeComponent();
+
+			this.DataContextChanged += this.XmlEditorTab_DataContextChanged;
+			this.EditorPanel.SizeChanged += this.EditorPanel_SizeChanged;
 		}
 
-		protected override async void OnInitialized(EventArgs e)
+		private void XmlEditorTab_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
 		{
-			try
-			{
-				base.OnInitialized(e);
+			if (this.xmlEditorModel is not null)
+				this.xmlEditorModel.PropertyChanged -= this.XmlEditorModel_PropertyChanged;
 
-				this.xmlEditorModel = await MainWindow.InstantiateModel<XmlEditorModel>(this.VisualizationViewer);
+			this.xmlEditorModel = e.NewValue as XmlEditorModel;
+
+			if (this.xmlEditorModel is not null)
 				this.xmlEditorModel.PropertyChanged += this.XmlEditorModel_PropertyChanged;
+		}
 
-				// ActualWidth does not get updated until after all events have been raised.
+		private void EditorPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+		{
+			// ActualWidth does not get updated until after all events have been raised.
 
-				this.EditorPanel.SizeChanged += (s, e) =>
-				{
-					Task.Delay(100).ContinueWith((_) =>
-					{
-						MainWindow.UpdateGui(() =>
-						{
-							this.xmlEditorModel.EditorWidth = this.EditorColumn.ActualWidth;
-							return Task.CompletedTask;
-						});
-					});
-				};
-			}
-			catch (Exception ex)
+			if (e.WidthChanged && this.xmlEditorModel is not null)
 			{
-				Log.Exception(ex);
+				this.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+				{
+					this.xmlEditorModel.EditorWidth = this.EditorColumn.ActualWidth;
+				});
 			}
 		}
 
@@ -73,7 +71,7 @@ namespace LegalLab.Tabs
 
 		private void XmlEditor_TextChanged(object sender, EventArgs e)
 		{
-			if (!this.updatingFromModel)
+			if (!this.updatingFromModel && this.xmlEditorModel is not null)
 			{
 				this.updatingFromEditor = true;
 				try
@@ -89,7 +87,7 @@ namespace LegalLab.Tabs
 
 		public void Selected()
 		{
-			this.xmlEditorModel.UpdateVisualization();
+			this.xmlEditorModel?.UpdateVisualization();
 		}
 	}
 }

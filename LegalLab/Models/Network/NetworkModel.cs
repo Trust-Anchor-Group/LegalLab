@@ -1,14 +1,17 @@
 ﻿using EDaler;
 using LegalLab.Extensions;
+using LegalLab.Models.Items;
 using LegalLab.Models.Legal;
 using LegalLab.Models.Network.Sniffer;
 using LegalLab.Models.Tokens;
 using LegalLab.Models.Wallet;
+using LegalLab.Tabs;
 using NeuroFeatures;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -53,6 +56,7 @@ namespace LegalLab.Models.Network
 		private readonly Property<string> password2;
 		private readonly Property<XmppState> state;
 		private readonly Property<bool> connected;
+		private readonly Property<bool> active;
 
 		private readonly Command connect;
 		private readonly Command disconnect;
@@ -64,11 +68,15 @@ namespace LegalLab.Models.Network
 		private readonly Command deleteCredentials;
 		private readonly Command newAccount;
 
+		private ItemFeed<SniffItem> snifferItems;
+		private SemaphoreSlim startingModels = null;
 		private XmppClient client;
 		private LegalModel legalModel;
 		private WalletModel walletModel;
 		private TokensModel tokensModel;
 
+		private int connectionNr = 0;
+		private bool connecting = false;
 		private bool loading = false;
 
 
@@ -101,6 +109,7 @@ namespace LegalLab.Models.Network
 				this.password2 = new Property<string>(nameof(this.Password2), string.Empty, this);
 				this.state = new Property<XmppState>(nameof(this.State), XmppState.Offline, this);
 				this.connected = new Property<bool>(nameof(this.Connected), false, this);
+				this.active = new Property<bool>(nameof(this.Active), false, this);
 
 				this.connect = new Command(this.CanExecuteConnect, this.ExecuteConnect);
 				this.disconnect = new Command(this.CanExecuteDisconnect, this.ExecuteDisconnect);
@@ -164,42 +173,59 @@ namespace LegalLab.Models.Network
 				this.deleteCredentials.RaiseCanExecuteChanged();
 
 				if (!this.loading && !string.IsNullOrEmpty(value))
-					Task.Run(() => MainWindow.UpdateGui(async () => await this.LoadCredentials(value)));
+					this.LoadCredentials(value);
 			}
 		}
 
-		private async Task LoadCredentials(string Account)
+		private async void LoadCredentials(string Account)
 		{
-			int i = Account.IndexOf('@');
-			if (i < 0)
-				return;
+			try
+			{
+				int i = Account.IndexOf('@');
+				if (i < 0)
+					return;
 
-			string Prefix = "Credentials." + Account + ".";
-			bool Connect = this.Connected;
+				string Prefix = "Credentials." + Account + ".";
+				string Password = await RuntimeSettings.GetAsync(Prefix + "Password", string.Empty);
+				string PasswordMethod = await RuntimeSettings.GetAsync(Prefix + "PasswordMethod", string.Empty);
+				string ApiKey = await RuntimeSettings.GetAsync(Prefix + "ApiKey", string.Empty);
+				string ApiKeySecret = await RuntimeSettings.GetAsync(Prefix + "ApiKeySecret", string.Empty);
+				bool TrustServerCertificate = await RuntimeSettings.GetAsync(Prefix + "TrustServerCertificate", false);
+				bool AllowInsecureAlgorithms = await RuntimeSettings.GetAsync(Prefix + "AllowInsecureAlgorithms", false);
+				bool StorePasswordInsteadOfDigest = await RuntimeSettings.GetAsync(Prefix + "StorePasswordInsteadOfDigest", false);
+				bool Connect = this.Active;
 
-			this.Account = Account[..i];
-			this.XmppServer = Account[(i + 1)..];
-			this.Password = await RuntimeSettings.GetAsync(Prefix + "Password", string.Empty);
-			this.PasswordMethod = await RuntimeSettings.GetAsync(Prefix + "PasswordMethod", string.Empty);
-			this.ApiKey = await RuntimeSettings.GetAsync(Prefix + "ApiKey", string.Empty);
-			this.ApiKeySecret = await RuntimeSettings.GetAsync(Prefix + "ApiKeySecret", string.Empty);
-			this.LegalComponentJid = await RuntimeSettings.GetAsync(Prefix + "LegalComponentJid", string.Empty);
-			this.EDalerComponentJid = await RuntimeSettings.GetAsync(Prefix + "EDalerComponentJid", string.Empty);
-			this.NeuroFeaturesComponentJid = await RuntimeSettings.GetAsync(Prefix + "NeuroFeaturesComponentJid", string.Empty);
-			this.HttpFileUploadComponentJid = await RuntimeSettings.GetAsync(Prefix + "HttpFileUploadComponentJid", string.Empty);
-			this.HttpFileUploadMaxSize = await RuntimeSettings.GetAsync(Prefix + "HttpFileUploadMaxSize", 0L);
-			this.TrustServerCertificate = await RuntimeSettings.GetAsync(Prefix + "TrustServerCertificate", false);
-			this.AllowInsecureAlgorithms = await RuntimeSettings.GetAsync(Prefix + "AllowInsecureAlgorithms", false);
-			this.StorePasswordInsteadOfDigest = await RuntimeSettings.GetAsync(Prefix + "StorePasswordInsteadOfDigest", false);
-			this.ConnectOnStartup = await RuntimeSettings.GetAsync(Prefix + "ConnectOnStartup", false);
-			this.CreateAccount = false;
-			this.Password2 = string.Empty;
+				if (Account != this.SelectedAccount)
+					return;     // The user has selected another account.
 
-			await this.ExecuteDisconnect();
-			await this.ExecuteClearAll();
+				await this.ExecuteDisconnect();
 
-			if (Connect)
-				await this.ExecuteConnect();
+				if (Account != this.SelectedAccount)
+					return;
+
+				this.Account = Account[..i];
+				this.XmppServer = Account[(i + 1)..];
+				this.Password = Password;
+				this.PasswordMethod = PasswordMethod;
+				this.ApiKey = ApiKey;
+				this.ApiKeySecret = ApiKeySecret;
+				this.TrustServerCertificate = TrustServerCertificate;
+				this.AllowInsecureAlgorithms = AllowInsecureAlgorithms;
+				this.StorePasswordInsteadOfDigest = StorePasswordInsteadOfDigest;
+				this.CreateAccount = false;
+				this.Password2 = string.Empty;
+
+				this.ShowPasswords();
+				await this.ExecuteClearAll();
+
+				if (Connect)
+					await this.ExecuteConnect();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				MainWindow.ErrorBox(ex.Message);
+			}
 		}
 
 		/// <summary>
@@ -417,6 +443,19 @@ namespace LegalLab.Models.Network
 		}
 
 		/// <summary>
+		/// If the client is connected, is being connected, or tries to reconnect. The user can disconnect it, but not edit the
+		/// connection parameters.
+		/// </summary>
+		public bool Active => this.active.Value;
+
+		private void UpdateActive()
+		{
+			this.active.Value = this.connecting || this.client is not null;
+			this.connect.RaiseCanExecuteChanged();
+			this.disconnect.RaiseCanExecuteChanged();
+		}
+
+		/// <summary>
 		/// Legal ID model
 		/// </summary>
 		public LegalModel Legal => this.legalModel;
@@ -438,21 +477,21 @@ namespace LegalLab.Models.Network
 		{
 			await MainWindow.UpdateGui(() =>
 			{
-				MainWindow.currentInstance.NetworkTab.DataContext = this;
+				NetworkTab Tab = MainWindow.currentInstance.NetworkTab;
+
+				this.snifferItems = new ItemFeed<SniffItem>(Tab.SnifferListView, 1000);
+
+				Tab.DataContext = this;
 				MainWindow.currentInstance.XmppState.DataContext = this;
 
-				MainWindow.currentInstance.NetworkTab.XmppPassword.Password = this.Password;
-				MainWindow.currentInstance.NetworkTab.ApiKeySecret.Password = this.ApiKeySecret;
+				this.ShowPasswords();
 
-				MainWindow.currentInstance.NetworkTab.XmppPassword.PasswordChanged += this.PasswordChanged;
-				MainWindow.currentInstance.NetworkTab.XmppPassword2.PasswordChanged += this.Password2Changed;
-				MainWindow.currentInstance.NetworkTab.ApiKeySecret.PasswordChanged += this.ApiKeySecretChanged;
+				Tab.XmppPassword.PasswordChanged += this.PasswordChanged;
+				Tab.XmppPassword2.PasswordChanged += this.Password2Changed;
+				Tab.ApiKeySecret.PasswordChanged += this.ApiKeySecretChanged;
 
 				return Task.CompletedTask;
 			});
-
-			if (this.ConnectOnStartup)
-				await this.ExecuteConnect();
 
 			await base.Start();
 		}
@@ -462,31 +501,33 @@ namespace LegalLab.Models.Network
 		/// </summary>
 		public override async Task Stop()
 		{
-			MainWindow.currentInstance.NetworkTab.XmppPassword.PasswordChanged -= this.PasswordChanged;
-			MainWindow.currentInstance.NetworkTab.XmppPassword2.PasswordChanged -= this.Password2Changed;
-			MainWindow.currentInstance.NetworkTab.ApiKeySecret.PasswordChanged -= this.ApiKeySecretChanged;
-
-			if (this.legalModel is not null)
+			await MainWindow.UpdateGui(() =>
 			{
-				await this.legalModel.Stop();
-				this.legalModel.Dispose();
-				this.legalModel = null;
-			}
+				NetworkTab Tab = MainWindow.currentInstance.NetworkTab;
 
-			if (this.walletModel is not null)
-			{
-				await this.walletModel.Stop();
-				this.walletModel.Dispose();
-				this.walletModel = null;
-			}
+				Tab.XmppPassword.PasswordChanged -= this.PasswordChanged;
+				Tab.XmppPassword2.PasswordChanged -= this.Password2Changed;
+				Tab.ApiKeySecret.PasswordChanged -= this.ApiKeySecretChanged;
 
-			if (this.client is not null)
-			{
-				await this.client.DisposeAsync();
-				this.client = null;
-			}
+				return Task.CompletedTask;
+			});
+
+			await this.StopModels();
+			await this.DisposeClient();
 
 			await base.Stop();
+		}
+
+		/// <summary>
+		/// Shows current passwords. Password boxes do not support data binding.
+		/// </summary>
+		private void ShowPasswords()
+		{
+			NetworkTab Tab = MainWindow.currentInstance.NetworkTab;
+
+			Tab.XmppPassword.Password = this.Password;
+			Tab.XmppPassword2.Password = this.Password2;
+			Tab.ApiKeySecret.Password = this.ApiKeySecret;
 		}
 
 		private void PasswordChanged(object sender, RoutedEventArgs e)
@@ -496,7 +537,7 @@ namespace LegalLab.Models.Network
 
 		private void Password2Changed(object sender, RoutedEventArgs e)
 		{
-			this.Password2 = MainWindow.currentInstance.NetworkTab.XmppPassword.Password;
+			this.Password2 = MainWindow.currentInstance.NetworkTab.XmppPassword2.Password;
 		}
 
 		private void ApiKeySecretChanged(object sender, RoutedEventArgs e)
@@ -529,87 +570,131 @@ namespace LegalLab.Models.Network
 
 		private bool CanExecuteConnect()
 		{
-			return this.client is null && (!this.CreateAccount || this.Password == this.Password2);
+			return !this.connecting &&
+				(this.State == XmppState.Offline || this.State == XmppState.Error) &&
+				(!this.CreateAccount || this.Password == this.Password2);
 		}
 
 		/// <summary>
-		/// Connects to the network
+		/// Connects to the network. Has to be called from the GUI thread.
 		/// </summary>
 		public async Task ExecuteConnect()
 		{
+			int Nr = ++this.connectionNr;
+
+			this.connecting = true;
+			this.UpdateActive();
+			MainWindow.MouseAppStarting();
+
 			try
 			{
-				string Host;
-				int Port;
+				// Everything received is processed by the same type of thread as the connection was made by. It is not made by the GUI
+				// thread, as the GUI thread would have to process everything received.
 
-				MainWindow.MouseHourglass();
-
-				try
-				{
-					SRV Record = await DnsResolver.LookupServiceEndpoint(this.XmppServer, "xmpp-client", "tcp");
-
-					Host = Record.TargetHost;
-					Port = Record.Port;
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-
-					Host = this.XmppServer;
-					Port = 5222;    // Default XMPP Client-to-Server port.
-				}
-
-				if (this.legalModel is not null)
-				{
-					await this.legalModel.Stop();
-					this.legalModel.Dispose();
-					this.legalModel = null;
-				}
-
-				if (this.walletModel is not null)
-				{
-					await this.walletModel.Stop();
-					this.walletModel.Dispose();
-					this.walletModel = null;
-				}
-
-				ListViewSniffer Sniffer = new(MainWindow.currentInstance.NetworkTab.SnifferListView, 1000);
-				Sniffer.DisableMask();
-				Sniffer.SelectionChanged += this.Sniffer_SelectionChanged;
-
-				if (string.IsNullOrEmpty(this.PasswordMethod))
-					this.client = new XmppClient(Host, Port, this.Account, this.Password, "en", typeof(MainWindow).Assembly, Sniffer);
-				else
-					this.client = new XmppClient(Host, Port, this.Account, this.Password, this.PasswordMethod, "en", typeof(MainWindow).Assembly, Sniffer);
-
-				this.client.DefaultRetryTimeout = 15000;
-				this.client.DefaultMaxRetryTimeout = 15000;
-
-				if (this.CreateAccount)
-					this.client.AllowRegistration(this.ApiKey, this.ApiKeySecret);
-
-				this.client.TrustServer = this.TrustServerCertificate;
-				this.client.AllowEncryption = true;
-
-				if (!this.AllowInsecureAlgorithms)
-				{
-					this.client.AllowCramMD5 = false;
-					this.client.AllowDigestMD5 = false;
-					this.client.AllowPlain = false;
-					this.client.AllowScramSHA1 = false;
-				}
-
-				this.client.OnStateChanged += this.Client_OnStateChanged;
-				this.client.OnConnectionError += this.Client_OnConnectionError;
-				this.client.OnChatMessage += this.Client_OnChatMessage;
-
-				await this.client.Connect(this.XmppServer);
+				await Task.Run(() => this.ConnectClient(Nr));
 			}
 			catch (Exception ex)
 			{
-				MainWindow.MouseDefault();
-				MainWindow.ErrorBox("Unable to connect to the XMPP network. Error reported: " + ex.Message);
+				if (Nr == this.connectionNr)	// Otherwise the user has disconnected, or selected another account.
+				{
+					await this.DisposeClient();
+					this.State = XmppState.Error;
+
+					MainWindow.MouseDefault();
+					MainWindow.ErrorBox("Unable to connect to the XMPP network. Error reported: " + ex.Message);
+				}
 			}
+			finally
+			{
+				if (Nr == this.connectionNr)
+				{
+					this.connecting = false;
+					this.UpdateActive();
+				}
+			}
+		}
+
+		private async Task ConnectClient(int Nr)
+		{
+			string Server = this.XmppServer;
+			string Host;
+			int Port;
+
+			// If the connection has been lost, or a previous attempt to connect failed.
+
+			await this.StopModels();
+			await this.DisposeClient();
+
+			try
+			{
+				SRV Record = await DnsResolver.LookupServiceEndpoint(Server, "xmpp-client", "tcp");
+
+				Host = Record.TargetHost;
+				Port = Record.Port;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+
+				Host = Server;
+				Port = 5222;    // Default XMPP Client-to-Server port.
+			}
+
+			if (Nr != this.connectionNr)
+				return;     // The user has disconnected, or selected another account.
+
+			ListViewSniffer Sniffer = new(this.snifferItems);
+			XmppClient Client;
+
+			Sniffer.DisableMask();
+			Sniffer.SelectionChanged += this.Sniffer_SelectionChanged;
+
+			if (string.IsNullOrEmpty(this.PasswordMethod))
+				Client = new XmppClient(Host, Port, this.Account, this.Password, "en", typeof(MainWindow).Assembly, Sniffer);
+			else
+				Client = new XmppClient(Host, Port, this.Account, this.Password, this.PasswordMethod, "en", typeof(MainWindow).Assembly, Sniffer);
+
+			Client.DefaultRetryTimeout = 15000;
+			Client.DefaultMaxRetryTimeout = 15000;
+
+			if (this.CreateAccount)
+				Client.AllowRegistration(this.ApiKey, this.ApiKeySecret);
+
+			Client.TrustServer = this.TrustServerCertificate;
+			Client.AllowEncryption = true;
+
+			if (!this.AllowInsecureAlgorithms)
+			{
+				Client.AllowCramMD5 = false;
+				Client.AllowDigestMD5 = false;
+				Client.AllowPlain = false;
+				Client.AllowScramSHA1 = false;
+			}
+
+			Client.OnStateChanged += this.Client_OnStateChanged;
+			Client.OnConnectionError += this.Client_OnConnectionError;
+			Client.OnChatMessage += this.Client_OnChatMessage;
+
+			this.startingModels = new SemaphoreSlim(1);
+			this.client = Client;
+
+			if (Nr != this.connectionNr)
+				await this.DisposeClient();     // Disconnected while the client was being created.
+			else
+				await Client.Connect(Server);
+		}
+
+		/// <summary>
+		/// Closes the connection to the network, if there is one.
+		/// </summary>
+		internal async Task DisposeClient()
+		{
+			XmppClient Client = this.client;
+			this.client = null;		// Events raised by the client are ignored from now on.
+			this.UpdateActive();
+
+			if (Client is not null)
+				await Client.DisposeAsync();
 		}
 
 		private Task Client_OnChatMessage(object Sender, MessageEventArgs e)
@@ -618,24 +703,28 @@ namespace LegalLab.Models.Network
 			return Task.CompletedTask;
 		}
 
+		/// <summary>
+		/// Called if the first attempt to connect fails. The client does not try again. The user can.
+		/// </summary>
 		private async Task Client_OnConnectionError(object Sender, Exception Exception)
 		{
-			if (this.CreateAccount || !this.ConnectOnStartup)
-			{
-				if (this.client is not null)
-				{
-					await this.client.DisposeAsync();
-					this.client = null;
-				}
-			}
+			if (Sender != this.client)
+				return;
 
-			this.connect.RaiseCanExecuteChanged();
+			MainWindow.MouseDefault();
+			await this.DisposeClient();
+			this.State = XmppState.Error;
+
+			this.randomizePassword.RaiseCanExecuteChanged();
 
 			MainWindow.ErrorBox(Exception.Message);
 		}
 
 		private async Task Client_OnStateChanged(object Sender, XmppState NewState)
 		{
+			if (Sender is not XmppClient Client || Client != this.client)
+				return;
+
 			try
 			{
 				this.State = NewState;
@@ -646,7 +735,7 @@ namespace LegalLab.Models.Network
 						this.Connected = true;
 
 						MainWindow.MouseDefault();
-						this.client.OnConnectionError -= this.Client_OnConnectionError;
+						Client.OnConnectionError -= this.Client_OnConnectionError;
 
 						this.ConnectOnStartup = true;
 						this.CreateAccount = false;
@@ -655,88 +744,17 @@ namespace LegalLab.Models.Network
 
 						if (string.IsNullOrEmpty(this.PasswordMethod) && !this.StorePasswordInsteadOfDigest)
 						{
-							this.Password = this.client.PasswordHash;
-							this.PasswordMethod = this.client.PasswordHashMethod;
+							this.Password = Client.PasswordHash;
+							this.PasswordMethod = Client.PasswordHashMethod;
 						}
 
 						await this.Save();
 
-						if (this.legalModel is null || this.legalModel.Contracts.ComponentAddress != this.LegalComponentJid || 
-							this.walletModel is null || this.walletModel.EDaler.ComponentAddress != this.EDalerComponentJid ||
-							this.tokensModel is null || this.tokensModel.NeuroFeaturesClient.ComponentAddress != this.NeuroFeaturesComponentJid ||
-							this.legalModel.FileUpload.FileUploadJid != this.HttpFileUploadComponentJid)
-						{
-							if (string.IsNullOrEmpty(this.LegalComponentJid) ||
-								string.IsNullOrEmpty(this.EDalerComponentJid) ||
-								string.IsNullOrEmpty(this.NeuroFeaturesComponentJid) ||
-								string.IsNullOrEmpty(this.HttpFileUploadComponentJid))
-							{
-								ServiceItemsDiscoveryEventArgs e = await this.client.ServiceItemsDiscoveryAsync(string.Empty);
-								if (e.Ok)
-								{
-									foreach (Item Component in e.Items)
-									{
-										ServiceDiscoveryEventArgs e2 = await this.client.ServiceDiscoveryAsync(Component.JID);
+						// The client waits for this method to return, before it sends anything more. Models are therefore started in
+						// parallel, as they send requests, and wait for responses.
 
-										if (e2.HasAnyFeature(ContractsClient.NamespacesLegalIdentities) &&
-											e2.HasAnyFeature(ContractsClient.NamespacesSmartContracts))
-										{
-											this.LegalComponentJid = Component.JID;
-										}
-
-										if (e2.HasFeature(EDalerClient.NamespaceEDaler))
-											this.EDalerComponentJid = Component.JID;
-
-										if (e2.HasFeature(NeuroFeaturesClient.NamespaceNeuroFeatures))
-											this.NeuroFeaturesComponentJid = Component.JID;
-
-										if (e2.HasFeature(HttpFileUploadClient.Namespace))
-										{
-											this.HttpFileUploadComponentJid = Component.JID;
-											this.HttpFileUploadMaxSize = HttpFileUploadClient.FindMaxFileSize(this.client, e2) ?? 0;
-										}
-									}
-								}
-							}
-
-							if (!string.IsNullOrEmpty(this.LegalComponentJid))
-							{
-								if (this.legalModel is null || this.legalModel.Contracts.ComponentAddress != this.LegalComponentJid)
-								{
-									this.legalModel?.Dispose();
-									this.legalModel = null;
-
-									this.legalModel = new LegalModel(this.client, this.LegalComponentJid, this.HttpFileUploadComponentJid,
-										this.HttpFileUploadMaxSize <= 0 ? null : this.HttpFileUploadMaxSize);
-
-									await this.legalModel.Load();
-									await this.legalModel.Start();
-								}
-
-								if (!string.IsNullOrEmpty(this.EDalerComponentJid) && 
-									(this.walletModel is null || this.walletModel.EDaler.ComponentAddress != this.EDalerComponentJid))
-								{
-									this.walletModel?.Dispose();
-									this.walletModel = null;
-
-									this.walletModel = new WalletModel(this.client, this.legalModel.Contracts, this.EDalerComponentJid, this);
-									await this.walletModel.Load();
-									await this.walletModel.Start();
-								}
-
-								if (!string.IsNullOrEmpty(this.NeuroFeaturesComponentJid) && 
-									(this.tokensModel is null || this.tokensModel.NeuroFeaturesClient.ComponentAddress != this.NeuroFeaturesComponentJid))
-								{
-									this.tokensModel?.Dispose();
-									this.tokensModel = null;
-
-									this.tokensModel = new TokensModel(this.client, this.legalModel.Contracts, this.NeuroFeaturesComponentJid);
-									await this.tokensModel.Load();
-									await this.tokensModel.Start();
-								}
-							}
-						}
-						break;
+						_ = Task.Run(() => this.StartModels(Client));
+						return;
 
 					case XmppState.Error:
 					case XmppState.Offline:
@@ -753,13 +771,176 @@ namespace LegalLab.Models.Network
 		}
 
 		/// <summary>
+		/// Starts the models that use the components of the broker, when the client has been connected.
+		/// </summary>
+		/// <param name="Client">Client that has been connected.</param>
+		private async Task StartModels(XmppClient Client)
+		{
+			SemaphoreSlim StartingModels = this.startingModels;
+
+			try
+			{
+				await StartingModels.WaitAsync();   // The client may be reconnected, while models are being started.
+				try
+				{
+					if (this.legalModel is null || !this.legalModel.Started || this.legalModel.Contracts.ComponentAddress != this.LegalComponentJid ||
+						this.walletModel is null || !this.walletModel.Started || this.walletModel.EDaler.ComponentAddress != this.EDalerComponentJid ||
+						this.tokensModel is null || !this.tokensModel.Started || this.tokensModel.NeuroFeaturesClient.ComponentAddress != this.NeuroFeaturesComponentJid ||
+						this.legalModel.FileUpload.FileUploadJid != this.HttpFileUploadComponentJid)
+					{
+						if (string.IsNullOrEmpty(this.LegalComponentJid) ||
+							string.IsNullOrEmpty(this.EDalerComponentJid) ||
+							string.IsNullOrEmpty(this.NeuroFeaturesComponentJid) ||
+							string.IsNullOrEmpty(this.HttpFileUploadComponentJid))
+						{
+							await this.FindComponents(Client);
+						}
+
+						await this.StartLegalModel(Client);
+						await this.StartWalletModel(Client);
+						await this.StartTokensModel(Client);
+					}
+				}
+				finally
+				{
+					StartingModels.Release();
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+
+			if (Client == this.client)
+				await this.OnStateChanged.Raise(this, this.State);
+		}
+
+		private async Task FindComponents(XmppClient Client)
+		{
+			ServiceItemsDiscoveryEventArgs e = await Client.ServiceItemsDiscoveryAsync(string.Empty);
+			if (!e.Ok)
+				return;
+
+			Task<ServiceDiscoveryEventArgs>[] Requests = Array.ConvertAll(e.Items, (Component) => Client.ServiceDiscoveryAsync(Component.JID));
+			int i, c = e.Items.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				ServiceDiscoveryEventArgs e2 = await Requests[i];
+				string Jid = e.Items[i].JID;
+
+				if (Client != this.client)
+					return;
+
+				if (e2.HasAnyFeature(ContractsClient.NamespacesLegalIdentities) &&
+					e2.HasAnyFeature(ContractsClient.NamespacesSmartContracts))
+				{
+					this.LegalComponentJid = Jid;
+				}
+
+				if (e2.HasFeature(EDalerClient.NamespaceEDaler))
+					this.EDalerComponentJid = Jid;
+
+				if (e2.HasFeature(NeuroFeaturesClient.NamespaceNeuroFeatures))
+					this.NeuroFeaturesComponentJid = Jid;
+
+				if (e2.HasFeature(HttpFileUploadClient.Namespace))
+				{
+					this.HttpFileUploadComponentJid = Jid;
+					this.HttpFileUploadMaxSize = HttpFileUploadClient.FindMaxFileSize(Client, e2) ?? 0;
+				}
+			}
+		}
+
+		private async Task StartLegalModel(XmppClient Client)
+		{
+			if (Client == this.client && !string.IsNullOrEmpty(this.LegalComponentJid) &&
+				(this.legalModel is null || !this.legalModel.Started || this.legalModel.Contracts.ComponentAddress != this.LegalComponentJid))
+			{
+				this.legalModel?.Dispose();
+				this.legalModel = null;
+
+				LegalModel Model = new(Client, this.LegalComponentJid, this.HttpFileUploadComponentJid,
+					this.HttpFileUploadMaxSize <= 0 ? null : this.HttpFileUploadMaxSize);
+
+				this.legalModel = Model;
+
+				await Model.Load();
+				await Model.Start();
+			}
+		}
+
+		private async Task StartWalletModel(XmppClient Client)
+		{
+			if (Client == this.client && this.legalModel is not null && !string.IsNullOrEmpty(this.EDalerComponentJid) &&
+				(this.walletModel is null || !this.walletModel.Started || this.walletModel.EDaler.ComponentAddress != this.EDalerComponentJid))
+			{
+				this.walletModel?.Dispose();
+				this.walletModel = null;
+
+				WalletModel Model = new(Client, this.legalModel.Contracts, this.EDalerComponentJid, this);
+
+				this.walletModel = Model;
+
+				await Model.Load();
+				await Model.Start();
+			}
+		}
+
+		private async Task StartTokensModel(XmppClient Client)
+		{
+			if (Client == this.client && this.legalModel is not null && !string.IsNullOrEmpty(this.NeuroFeaturesComponentJid) &&
+				(this.tokensModel is null || !this.tokensModel.Started || this.tokensModel.NeuroFeaturesClient.ComponentAddress != this.NeuroFeaturesComponentJid))
+			{
+				this.tokensModel?.Dispose();
+				this.tokensModel = null;
+
+				TokensModel Model = new(Client, this.legalModel.Contracts, this.NeuroFeaturesComponentJid);
+
+				this.tokensModel = Model;
+
+				await Model.Load();
+				await Model.Start();
+			}
+		}
+
+		private async Task StopModels()
+		{
+			TokensModel TokensModel = this.tokensModel;
+			WalletModel WalletModel = this.walletModel;
+			LegalModel LegalModel = this.legalModel;
+
+			this.tokensModel = null;
+			this.walletModel = null;
+			this.legalModel = null;
+
+			if (TokensModel is not null)
+			{
+				await TokensModel.Stop();
+				TokensModel.Dispose();
+			}
+
+			if (WalletModel is not null)
+			{
+				await WalletModel.Stop();
+				WalletModel.Dispose();
+			}
+
+			if (LegalModel is not null)
+			{
+				await LegalModel.Stop();
+				LegalModel.Dispose();
+			}
+		}
+
+		/// <summary>
 		/// Event raised when connection state changes.
 		/// </summary>
 		public event EventHandlerAsync<XmppState> OnStateChanged;
 
 		private bool CanExecuteDisconnect()
 		{
-			return this.client is not null;
+			return this.Active;
 		}
 
 		/// <summary>
@@ -767,22 +948,28 @@ namespace LegalLab.Models.Network
 		/// </summary>
 		public async Task ExecuteDisconnect()
 		{
+			this.connectionNr++;
+			this.connecting = false;
+
 			this.LegalComponentJid = string.Empty;
 			this.EDalerComponentJid = string.Empty;
 			this.NeuroFeaturesComponentJid = string.Empty;
+			this.HttpFileUploadComponentJid = string.Empty;
+			this.HttpFileUploadMaxSize = 0;
 
-			this.legalModel?.Dispose();
-			this.legalModel = null;
-
-			if (this.client is not null)
+			await Task.Run(async () =>
 			{
-				await this.client.DisposeAsync();
-				this.client = null;
-			}
+				await this.StopModels();
+				await this.DisposeClient();
+			});
+
+			MainWindow.MouseDefault();
 
 			this.State = XmppState.Offline;
 			this.Connected = false;
 			this.ConnectOnStartup = false;
+
+			await this.OnStateChanged.Raise(this, XmppState.Offline);
 		}
 
 		/// <summary>
@@ -838,7 +1025,7 @@ namespace LegalLab.Models.Network
 		private void ExecuteRemove(object Item)
 		{
 			if (SelectedItem(Item) is SniffItem SniffItem)
-				MainWindow.currentInstance.NetworkTab.SnifferListView.Items.Remove(SniffItem);
+				this.snifferItems.Remove(SniffItem);
 		}
 
 		private void Sniffer_SelectionChanged(object sender, EventArgs e)
@@ -856,7 +1043,7 @@ namespace LegalLab.Models.Network
 
 		private Task ExecuteClearAll()
 		{
-			MainWindow.currentInstance.NetworkTab.SnifferListView.Items.Clear();
+			this.snifferItems.Clear();
 			return Task.CompletedTask;
 		}
 
@@ -926,17 +1113,13 @@ namespace LegalLab.Models.Network
 			this.PasswordMethod = string.Empty;
 			this.ApiKey = string.Empty;
 			this.ApiKeySecret = string.Empty;
-			this.LegalComponentJid = string.Empty;
-			this.EDalerComponentJid = string.Empty;
-			this.NeuroFeaturesComponentJid = string.Empty;
-			this.EDalerComponentJid = string.Empty;
 			this.TrustServerCertificate = false;
 			this.AllowInsecureAlgorithms = false;
 			this.StorePasswordInsteadOfDigest = false;
-			this.ConnectOnStartup = false;
 			this.CreateAccount = false;
 			this.Password2 = string.Empty;
 
+			this.ShowPasswords();
 			await this.ExecuteClearAll();
 		}
 
@@ -957,8 +1140,7 @@ namespace LegalLab.Models.Network
 					Sorted[Account] = true;
 			}
 
-			string Jid = this.Account + "@" + this.XmppServer;
-			string Prefix = "Credentials." + Jid + ".";
+			string Prefix = "Credentials." + this.SelectedAccount + ".";
 
 			await RuntimeSettings.DeleteAsync(Prefix + "Password");
 			await RuntimeSettings.DeleteAsync(Prefix + "PasswordMethod");
@@ -967,7 +1149,8 @@ namespace LegalLab.Models.Network
 			await RuntimeSettings.DeleteAsync(Prefix + "LegalComponentJid");
 			await RuntimeSettings.DeleteAsync(Prefix + "EDalerComponentJid");
 			await RuntimeSettings.DeleteAsync(Prefix + "NeuroFeaturesComponentJid");
-			await RuntimeSettings.DeleteAsync(Prefix + "EDalerComponentJid");
+			await RuntimeSettings.DeleteAsync(Prefix + "HttpFileUploadComponentJid");
+			await RuntimeSettings.DeleteAsync(Prefix + "HttpFileUploadMaxSize");
 			await RuntimeSettings.DeleteAsync(Prefix + "TrustServerCertificate");
 			await RuntimeSettings.DeleteAsync(Prefix + "AllowInsecureAlgorithms");
 			await RuntimeSettings.DeleteAsync(Prefix + "StorePasswordInsteadOfDigest");

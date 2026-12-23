@@ -6,30 +6,22 @@ namespace LegalLab.Models.Items
 	/// Abstract base class for selectable colorable item.
 	/// From the IoTGateway project, with permission.
 	/// </summary>
-	/// <param name="ForegroundColor">Foreground Color</param>
-	/// <param name="BackgroundColor">Background Color</param>
-	public abstract class ColorableItem(Color ForegroundColor, Color BackgroundColor) 
+	/// <param name="Foreground">Foreground brush. Has to be frozen, as items are created by other threads than the GUI thread.</param>
+	/// <param name="Background">Background brush. Has to be frozen, as items are created by other threads than the GUI thread.</param>
+	public abstract class ColorableItem(Brush Foreground, Brush Background)
 		: SelectableItem
 	{
-		private Color foregroundColor = ForegroundColor;
-		private Color backgroundColor = BackgroundColor;
+		private readonly Brush foreground = Foreground;
+		private readonly Brush background = Background;
 
 		/// <summary>
-		/// Foreground color
+		/// Foreground brush
 		/// </summary>
-		public Color ForegroundColor
-		{
-			get { return this.foregroundColor; }
-			set { this.foregroundColor = value; }
-		}
+		public Brush Foreground => this.foreground;
 
 		/// <summary>
-		/// Background color
+		/// Background brush
 		/// </summary>
-		public Color BackgroundColor
-		{
-			get { return this.backgroundColor; }
-			set { this.backgroundColor = value; }
-		}
+		public Brush Background => this.background;
 	}
 }

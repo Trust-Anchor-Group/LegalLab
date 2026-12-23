@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Input;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Runtime.Temporary;
@@ -48,6 +47,15 @@ namespace LegalLab.Models.Legal.Items
 
 			this.downloadAttachment = new Command(this.CanExecuteDownloadAttachment, this.ExecuteDownloadAttachment);
 			this.removeAttachment = new Command(this.CanExecuteRemoveAttachment, this.ExecuteRemoveAttachment);
+		}
+
+		/// <summary>
+		/// Updates commands, when the connection has changed.
+		/// </summary>
+		internal void UpdateCommands()
+		{
+			this.downloadAttachment.RaiseCanExecuteChanged();
+			this.removeAttachment.RaiseCanExecuteChanged();
 		}
 
 		/// <summary>
@@ -129,7 +137,7 @@ namespace LegalLab.Models.Legal.Items
 		/// <returns>If command can be executed.</returns>
 		public bool CanExecuteDownloadAttachment()
 		{
-			return this.contractModel?.CanDownloadAttachment ?? false;
+			return this.contractModel is not null && this.contractModel.CanDownloadAttachment && this.contractModel.IsConnected;
 		}
 
 		/// <summary>
@@ -188,7 +196,7 @@ namespace LegalLab.Models.Legal.Items
 		/// <returns>If command can be executed.</returns>
 		public bool CanExecuteRemoveAttachment()
 		{
-			return this.contractModel?.CanUploadAttachment ?? false;
+			return this.contractModel is not null && this.contractModel.CanUploadAttachment && this.contractModel.IsConnected;
 		}
 
 		/// <summary>
@@ -198,12 +206,9 @@ namespace LegalLab.Models.Legal.Items
 		{
 			try
 			{
-				if (MessageBox.Show("Are you sure you want to remove the attachment " + this.Id + "?", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (!await MainWindow.Confirm("Are you sure you want to remove the attachment " + this.Id + "?"))
 					return;
-				}
-				
+
 				MainWindow.MouseHourglass();
 
 				Contract Contract = await this.contractModel.ContractsClient.RemoveContractAttachmentAsync(this.Id);

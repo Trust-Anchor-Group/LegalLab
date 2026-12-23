@@ -18,7 +18,7 @@ namespace LegalLab.Converters
 			if (value is bool b)
 				return b.ToYesNo();
 			else
-				return value.ToString();
+				return value?.ToString();
 		}
 
 		/// <inheritdoc/>

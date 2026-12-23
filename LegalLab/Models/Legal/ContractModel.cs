@@ -14,14 +14,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
-using System.Windows.Media;
 using Waher.Content;
 using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.EventArguments;
-using Waher.Networking.XMPP.Contracts.HumanReadable;
 using Waher.Networking.XMPP.HttpFileUpload;
 using Waher.Persistence;
 using Waher.Runtime.Geo;
@@ -56,10 +54,14 @@ namespace LegalLab.Models.Legal
 		private readonly Command removeContract;
 		private readonly Command uploadAttachment;
 
+		private const int renderDelay = 250;	// Milliseconds
+
 		private readonly NonScrollingTextEditor xmlEditor = null;
 		private readonly ContractsClient contracts;
 		private readonly LegalModel legalModel;
 		private StackPanel humanReadableText = null;
+		private string humanReadableXaml = null;
+		private int renderNr = 0;
 
 		/// <summary>
 		/// Contract model
@@ -245,76 +247,77 @@ namespace LegalLab.Models.Legal
 			this.contracts.ContractUpdated -= this.Contracts_ContractUpdated;
 			this.contracts.ContractSigned -= this.Contracts_ContractSigned;
 
+			this.humanReadableText = null;  // Will be used to show another contract.
+
 			return base.Stop();
 		}
 
-		private async Task Contracts_ContractSigned(object Sender, ContractSignedEventArgs e)
+		private Task Contracts_ContractSigned(object Sender, ContractSignedEventArgs e)
 		{
-			Contract Contract = e.Contract ?? await this.contracts.GetContractAsync(this.ContractId);
+			return this.ContractUpdated(Sender, e, e.Contract);
+		}
+
+		private Task Contracts_ContractUpdated(object Sender, ContractReferenceEventArgs e)
+		{
+			return this.ContractUpdated(Sender, e, null);
+		}
+
+		private async Task ContractUpdated(object Sender, ContractReferenceEventArgs e, Contract Contract)
+		{
+			Contract ??= await this.contracts.GetContractAsync(e.ContractId);
 
 			if (this.legalModel is not null)
 				await this.legalModel.Contracts_ContractUpdated(Sender, e, Contract);
 
-			await this.CheckUpdatedView(Contract);
-		}
+			// Values being entered are kept, if another contract than the one being shown has been updated.
 
-		private async Task Contracts_ContractUpdated(object Sender, ContractReferenceEventArgs e)
-		{
-			Contract Contract = await this.contracts.GetContractAsync(this.ContractId);
-
-			if (this.legalModel is not null)
-				await this.legalModel.Contracts_ContractUpdated(Sender, e, Contract);
-
-			await this.CheckUpdatedView(Contract);
-		}
-
-		private async Task CheckUpdatedView(Contract Contract)
-		{
 			if (Contract.ContractId == this.ContractId)
-			{
-				await MainWindow.UpdateGui(async () =>
-				{
-					await this.SetContract(Contract);
-				});
-			}
+				await MainWindow.CallOnGuiThread(() => this.SetContract(Contract));
 		}
 
-		protected override async Task<bool> SetLanguage(string Language)
+		/// <inheritdoc/>
+		protected override async void LanguageChanged()
 		{
-			if (!await base.SetLanguage(Language))
-				return false;
-
 			try
 			{
-				if (!string.IsNullOrEmpty(Language))
-				{
-					foreach (RoleInfo RI in this.Roles)
-					{
-						HumanReadableText Text = RI.Role.Descriptions.Find(Language, "en");
+				base.LanguageChanged();
 
-						if (Text is null)
-							RI.DescriptionAsMarkdown = string.Empty;
-						else
-							RI.DescriptionAsMarkdown = (await Text.GenerateMarkdown(this.Contract, MarkdownType.ForEditing) ?? string.Empty).Trim();
-					}
+				foreach (RoleInfo RI in this.Roles)
+					RI.LanguageChanged();
 
-					await this.PopulateHumanReadableText();
-				}
-
-				return true;
+				await this.PopulateHumanReadableText();
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
-				MainWindow.ErrorBox(ex.Message);
-
-				return false;
 			}
 		}
 
 		protected override void ParametersOkChanged()
 		{
 			this.createContract.RaiseCanExecuteChanged();
+		}
+
+		/// <summary>
+		/// If there is a connection to the server hosting the contract.
+		/// </summary>
+		public bool IsConnected => this.legalModel?.IsConnected ?? false;
+
+		/// <summary>
+		/// Updates commands, when the connection has changed, or the reference to the contract or template has been removed.
+		/// </summary>
+		internal void UpdateCommands()
+		{
+			this.createContract.RaiseCanExecuteChanged();
+			this.removeTemplate.RaiseCanExecuteChanged();
+			this.removeContract.RaiseCanExecuteChanged();
+			this.uploadAttachment.RaiseCanExecuteChanged();
+
+			foreach (RoleInfo Role in this.Roles)
+				Role.CanBeSignedChanged();
+
+			foreach (AttachmentInfo Attachment in this.Attachments)
+				Attachment.UpdateCommands();
 		}
 
 		/// <summary>
@@ -424,30 +427,49 @@ namespace LegalLab.Models.Legal
 		/// </summary>
 		public ObservableCollection<ContractOption> ParameterOptions { get; }
 
-		protected override Task ParametersChanged()
+		/// <inheritdoc/>
+		protected override async Task ParametersChanged()
 		{
-			return this.PopulateHumanReadableText();
+			// The text is rendered when the user pauses, not for every key pressed.
+
+			int Nr = ++this.renderNr;
+			await Task.Delay(renderDelay);
+
+			if (Nr == this.renderNr)
+				await this.PopulateHumanReadableText();
 		}
 
+		/// <summary>
+		/// Renders the human-readable text. The text shown is replaced when the new text is available, if it is different.
+		/// </summary>
 		private async Task PopulateHumanReadableText()
 		{
-			if (this.humanReadableText is null)
+			StackPanel View = this.humanReadableText;
+			if (View is null)
 				return;
 
-			this.humanReadableText.Children.Clear();
+			int Nr = ++this.renderNr;
+			Contract Contract = this.Contract;
+			string Language = this.Language;
+			string Xaml = await Task.Run(() => Contract.ToXAML(Language)) ?? string.Empty;
 
-			if (XamlReader.Parse(await this.Contract.ToXAML(this.Language)) is StackPanel Panel)
+			if (Nr != this.renderNr || View != this.humanReadableText || Xaml == this.humanReadableXaml)
+				return;
+
+			UIElement[] Elements = [];
+
+			if (Xaml.Length > 0 && XamlReader.Parse(Xaml) is StackPanel Panel)
 			{
-				LinkedList<UIElement> Elements = [];
-
-				foreach (UIElement Item in Panel.Children)
-					Elements.AddLast(Item);
-
+				Elements = new UIElement[Panel.Children.Count];
+				Panel.Children.CopyTo(Elements, 0);
 				Panel.Children.Clear();
-
-				foreach (UIElement Item in Elements)
-					this.humanReadableText.Children.Add(Item);
 			}
+
+			this.humanReadableXaml = Xaml;
+			View.Children.Clear();
+
+			foreach (UIElement Element in Elements)
+				View.Children.Add(Element);
 		}
 
 		/// <summary>
@@ -543,10 +565,12 @@ namespace LegalLab.Models.Legal
 		public async Task PopulateContract(StackPanel ContractLayout, StackPanel HumanReadableText)
 		{
 			this.humanReadableText = HumanReadableText;
-			await this.PopulateHumanReadableText();
+			this.humanReadableText.Children.Clear();
 
 			ContractLayout.DataContext = this;
 			ContractLayout.Visibility = Visibility.Visible;
+
+			await this.PopulateHumanReadableText();
 
 			// TODO: Attachments
 		}
@@ -582,8 +606,6 @@ namespace LegalLab.Models.Legal
 					if (GI.Name == "Parts:")
 						GI.Value = this.Contract.PartsMode.ToString();
 				}
-
-				this.RaisePropertyChanged(nameof(this.GeneralInformation));
 			}
 
 			return Task.CompletedTask;
@@ -621,7 +643,7 @@ namespace LegalLab.Models.Legal
 		/// <returns>If command can be executed.</returns>
 		public bool CanExecuteCreateContract()
 		{
-			return this.ParametersOk && this.legalModel.Template is not null && this.legalModel.IsTemplate;
+			return this.ParametersOk && this.IsConnected && this.legalModel.Template is not null && this.legalModel.IsTemplate;
 		}
 
 		/// <summary>
@@ -631,11 +653,8 @@ namespace LegalLab.Models.Legal
 		{
 			try
 			{
-				if (MessageBox.Show("Are you sure you want to create the contract on " + this.contracts.ComponentAddress + "?", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (!await MainWindow.Confirm("Are you sure you want to create the contract on " + this.contracts.ComponentAddress + "?"))
 					return;
-				}
 
 				MainWindow.MouseHourglass();
 
@@ -677,11 +696,8 @@ namespace LegalLab.Models.Legal
 		{
 			try
 			{
-				if (MessageBox.Show("Are you sure you want to remove the selected template? (Only the reference to the template will be removed.)", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (!await MainWindow.Confirm("Are you sure you want to remove the selected template? (Only the reference to the template will be removed.)"))
 					return;
-				}
 
 				MainWindow.MouseHourglass();
 
@@ -720,11 +736,8 @@ namespace LegalLab.Models.Legal
 		{
 			try
 			{
-				if (MessageBox.Show("Are you sure you want to remove the selected contract? (Only the reference to the contract will be removed.)", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (!await MainWindow.Confirm("Are you sure you want to remove the selected contract? (Only the reference to the contract will be removed.)"))
 					return;
-				}
 
 				MainWindow.MouseHourglass();
 
@@ -758,12 +771,8 @@ namespace LegalLab.Models.Legal
 		{
 			try
 			{
-				if (ConfirmWithUser &&
-					MessageBox.Show("Are you sure you want to sign the contract as " + Role + "?", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (ConfirmWithUser && !await MainWindow.Confirm("Are you sure you want to sign the contract as " + Role + "?"))
 					return;
-				}
 
 				MainWindow.MouseHourglass();
 
@@ -780,6 +789,10 @@ namespace LegalLab.Models.Legal
 					MainWindow.ErrorBox(ex.Message);
 				else
 					Log.Exception(ex);
+			}
+			finally
+			{
+				MainWindow.MouseDefault();
 			}
 		}
 
@@ -802,7 +815,7 @@ namespace LegalLab.Models.Legal
 					if (XmppClient.BareJidRegEx.IsMatch(BareJid))
 						break;
 					else
-						MainWindow.ErrorBox("Not a Bare JID.");
+						await MainWindow.MessageBox("Not a Bare JID.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
 				}
 
 				await this.contracts.AuthorizeAccessToContractAsync(this.Contract.ContractId, BareJid, true);
@@ -832,6 +845,7 @@ namespace LegalLab.Models.Legal
 				this.ShowMultipleContractOptions(Options);
 
 			await this.ValidateParameters();
+			await this.PopulateHumanReadableText();
 		}
 
 		private void ShowSingleContractOptions(IDictionary<CaseInsensitiveString, object> Option)
@@ -861,30 +875,7 @@ namespace LegalLab.Models.Legal
 						if (!this.parametersByName.TryGetValue(ParameterName, out ParameterInfo Info))
 							continue;
 
-						Info.Parameter.SetValue(Parameter.Value);
-
-						if (Info.Control is TextBox Entry)
-							Entry.Text = MoneyToString.ToString(Parameter.Value);
-						else if (Info.Control is CheckBox CheckBox)
-						{
-							if (Parameter.Value is bool b)
-								CheckBox.IsChecked = b;
-							else if (Parameter.Value is int i)
-								CheckBox.IsChecked = i != 0;
-							else if (Parameter.Value is double d)
-								CheckBox.IsChecked = d != 0;
-							else if (Parameter.Value is decimal d2)
-								CheckBox.IsChecked = d2 != 0;
-							else if (Parameter.Value is string s && CommonTypes.TryParse(s, out b))
-								CheckBox.IsChecked = b;
-							else
-							{
-								Log.Warning("Invalid option value.",
-									new KeyValuePair<string, object>("Parameter", ParameterName),
-									new KeyValuePair<string, object>("Value", Parameter.Value),
-									new KeyValuePair<string, object>("Type", Parameter.Value?.GetType().FullName ?? string.Empty));
-							}
-						}
+						SetOptionValue(Info, Parameter.Value);
 					}
 				}
 				catch (Exception ex)
@@ -893,10 +884,70 @@ namespace LegalLab.Models.Legal
 						new KeyValuePair<string, object>("Parameter", ParameterName),
 						new KeyValuePair<string, object>("Value", Parameter.Value),
 						new KeyValuePair<string, object>("Type", Parameter.Value?.GetType().FullName ?? string.Empty));
-
-					continue;
 				}
 			}
+		}
+
+		/// <summary>
+		/// Sets the value of a parameter to the value of an option, and shows it.
+		/// </summary>
+		/// <param name="Info">Parameter</param>
+		/// <param name="Value">Value of option</param>
+		private static void SetOptionValue(ParameterInfo Info, object Value)
+		{
+			string s = Value as string;
+
+			switch (Info.Parameter)
+			{
+				case CalcParameter:
+				case RoleParameter:
+					return;     // Set when parameters are validated.
+
+				case StringParameter:
+				case ContractReferenceParameter:
+					Value = MoneyToString.ToString(Value);
+					break;
+
+				case NumericalParameter:
+					Value = Waher.Script.Expression.ToDecimal(Value);
+					break;
+
+				case BooleanParameter:
+					if (s is null)
+						Value = Value is bool ? Value : Waher.Script.Expression.ToDecimal(Value) != 0;
+					else if (CommonTypes.TryParse(s, out bool b))
+						Value = b;
+					break;
+
+				case DateParameter:
+				case DateTimeParameter:
+					if (s is not null && (DateTime.TryParse(s, out DateTime TP) || XML.TryParse(s, out TP)))
+						Value = TP;
+					break;
+
+				case TimeParameter:
+					if (s is not null && TimeSpan.TryParse(s, out TimeSpan TS))
+						Value = TS;
+					break;
+
+				case DurationParameter:
+					if (s is not null && Waher.Content.Duration.TryParse(s, out Waher.Content.Duration D))
+						Value = D;
+					break;
+
+				case GeoParameter:
+					if (s is not null && GeoPosition.TryParse(s, out GeoPosition Position))
+						Value = Position;
+					break;
+			}
+
+			if (Info.Control is TextBox Entry)
+				Entry.Text = MoneyToString.ToString(Value);
+			else if (Info.Control is CheckBox CheckBox && Value is bool Checked)
+				CheckBox.IsChecked = Checked;
+
+			Info.Value = Value;     // The text might not contain all details of the value.
+			Info.InputError = null;
 		}
 
 		private void ShowMultipleContractOptions(IDictionary<CaseInsensitiveString, object>[] Options)
@@ -970,206 +1021,12 @@ namespace LegalLab.Models.Legal
 
 		private async void Parameter_OptionSelectionChanged(object Sender, EventArgs e)
 		{
-			if (Sender is not ComboBox Picker)
-				return;
-
-			if (Picker.SelectedItem is not ContractOption Option)
-				return;
-
 			try
 			{
-				foreach (KeyValuePair<CaseInsensitiveString, object> P in Option.Option)
-				{
-					string ParameterName = P.Key;
+				if (Sender is not ComboBox { SelectedItem: ContractOption Option })
+					return;
 
-					try
-					{
-						if (ParameterName.StartsWith("Max(", StringComparison.CurrentCultureIgnoreCase) && ParameterName.EndsWith(')'))
-						{
-							if (!this.parametersByName.TryGetValue(ParameterName[4..^1].Trim(), out ParameterInfo Info))
-								continue;
-
-							Info.Parameter.SetMaxValue(P.Value, true);
-						}
-						else if (ParameterName.StartsWith("Min(", StringComparison.CurrentCultureIgnoreCase) && ParameterName.EndsWith(')'))
-						{
-							if (!this.parametersByName.TryGetValue(ParameterName[4..^1].Trim(), out ParameterInfo Info))
-								continue;
-
-							Info.Parameter.SetMinValue(P.Value, true);
-						}
-						else
-						{
-							if (!this.parametersByName.TryGetValue(ParameterName, out ParameterInfo Info))
-								continue;
-
-							TextBox Entry = Info.Control as TextBox;
-
-							if (Info.Parameter is StringParameter SP)
-							{
-								string s = MoneyToString.ToString(P.Value);
-
-								SP.Value = s;
-
-								if (Entry is not null)
-								{
-									Entry.Text = s;
-									Entry.Background = Info.Protection.DefaultBrush();
-								}
-							}
-							else if (Info.Parameter is NumericalParameter NP)
-							{
-								try
-								{
-									NP.Value = Waher.Script.Expression.ToDecimal(P.Value);
-
-									if (Entry is not null)
-										Entry.Background = Info.Protection.DefaultBrush();
-									
-									Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-								}
-								catch (Exception ex)
-								{
-									if (Entry is not null)
-										Entry.Background = Brushes.Salmon;
-
-									Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString() + ": " + ex.Message);
-								}
-							}
-							else if (Info.Parameter is BooleanParameter BP)
-							{
-								CheckBox CheckBox = Info.Control as CheckBox;
-
-								try
-								{
-									if (P.Value is bool b2)
-										BP.Value = b2;
-									else if (P.Value is string s && CommonTypes.TryParse(s, out b2))
-										BP.Value = b2;
-									else
-									{
-										if (CheckBox is not null)
-											CheckBox.Background = Brushes.Salmon;
-
-										Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString());
-
-										continue;
-									}
-
-									if (CheckBox is not null)
-										CheckBox.Background = Info.Protection.DefaultBrush();
-
-									Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-								}
-								catch (Exception ex)
-								{
-									if (CheckBox is not null)
-										CheckBox.Background = Brushes.Salmon;
-
-									Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString() + ": " + ex.Message);
-								}
-							}
-							else if (Info.Parameter is DateTimeParameter DTP)
-							{
-								if (P.Value is DateTime TP ||
-									(P.Value is string s && (DateTime.TryParse(s, out TP) || XML.TryParse(s, out TP))))
-								{
-									DTP.Value = TP;
-
-									if (Entry is not null)
-										Entry.Background = Info.Protection.DefaultBrush();
-
-									Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-								}
-								else
-								{
-									if (Entry is not null)
-										Entry.Background = Brushes.Salmon;
-
-									Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString());
-								}
-							}
-							else if (Info.Parameter is TimeParameter TSP)
-							{
-								if (P.Value is TimeSpan TS ||
-									(P.Value is string s && TimeSpan.TryParse(s, out TS)))
-								{
-									TSP.Value = TS;
-
-									if (Entry is not null)
-										Entry.Background = Info.Protection.DefaultBrush();
-
-									Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-								}
-								else
-								{
-									if (Entry is not null)
-										Entry.Background = Brushes.Salmon;
-
-									Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString());
-								}
-							}
-							else if (Info.Parameter is DurationParameter DP)
-							{
-								if (P.Value is Waher.Content.Duration D ||
-									(P.Value is string s && Waher.Content.Duration.TryParse(s, out D)))
-								{
-									DP.Value = D;
-
-									if (Entry is not null)
-										Entry.Background = Info.Protection.DefaultBrush();
-
-									Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-								}
-								else
-								{
-									if (Entry is not null)
-										Entry.Background = Brushes.Salmon;
-
-									Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString());
-								}
-							}
-							else if (Info.Parameter is ContractReferenceParameter CRP)
-							{
-								string s = MoneyToString.ToString(P.Value);
-
-								CRP.Value = s;
-
-								if (Entry is not null)
-								{
-									Entry.Text = s;
-									Entry.Background = Info.Protection.DefaultBrush();
-								}
-
-								Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-							}
-							else if (Info.Parameter is GeoParameter GP)
-							{
-								if (P.Value is GeoPosition Position ||
-									(P.Value is string s && GeoPosition.TryParse(s, out Position)))
-								{
-									GP.Value = Position;
-
-									if (Entry is not null)
-										Entry.Background = Info.Protection.DefaultBrush();
-
-									Log.Informational("Parameter " + Info.Parameter.Name + " set to " + P.Value?.ToString());
-								}
-								else
-								{
-									if (Entry is not null)
-										Entry.Background = Brushes.Salmon;
-
-									Log.Error("Unable to set parameter " + Info.Parameter.Name + " to " + P.Value?.ToString());
-								}
-							}
-						}
-					}
-					catch (Exception ex)
-					{
-						Log.Exception(ex);
-					}
-				}
+				this.ShowSingleContractOptions(Option.Option);
 
 				await this.ValidateParameters();
 				await this.PopulateHumanReadableText();
@@ -1225,7 +1082,7 @@ namespace LegalLab.Models.Legal
 		/// <returns>If command can be executed.</returns>
 		public bool CanExecuteUploadAttachment()
 		{
-			return this.canUploadAttachment.Value;
+			return this.canUploadAttachment.Value && this.IsConnected;
 		}
 
 		/// <summary>

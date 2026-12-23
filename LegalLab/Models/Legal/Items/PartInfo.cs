@@ -1,5 +1,6 @@
 ﻿using LegalLab.Models.Design;
 using LegalLab.Models.Items;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Waher.Networking.XMPP.Contracts;
@@ -36,8 +37,10 @@ namespace LegalLab.Models.Legal.Items
 
 			this.removePart = new Command(this.CanExecuteRemovePart, this.ExecuteRemovePart);
 
+			// The parts model outlives the parts of the contracts it shows.
+
 			if (this.partsModel is not null)
-				this.partsModel.PropertyChanged += this.DesignModel_PropertyChanged;
+				PropertyChangedEventManager.AddHandler(this.partsModel, this.DesignModel_PropertyChanged, nameof(IPartsModel.Roles));
 		}
 
 		/// <summary>
@@ -76,10 +79,9 @@ namespace LegalLab.Models.Legal.Items
 		/// </summary>
 		public string[] Roles => this.partsModel.RoleNames;
 
-		private void DesignModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+		private void DesignModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(this.Roles))
-				this.RaisePropertyChanged(nameof(this.Roles));
+			this.RaisePropertyChanged(nameof(this.Roles));
 		}
 
 		/// <summary>
@@ -101,12 +103,7 @@ namespace LegalLab.Models.Legal.Items
 		/// </summary>
 		public Task ExecuteRemovePart()
 		{
-			if (this.partsModel is not null)
-			{
-				this.partsModel.PropertyChanged -= this.DesignModel_PropertyChanged;
-				this.partsModel.RemovePart(this);
-			}
-	
+			this.partsModel?.RemovePart(this);
 			return Task.CompletedTask;
 		}
 	}

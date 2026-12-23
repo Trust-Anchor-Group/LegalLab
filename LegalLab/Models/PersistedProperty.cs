@@ -48,10 +48,18 @@ namespace LegalLab.Models
 		{
 			if (this.Changed)
 			{
-				await RuntimeSettings.SetAsync(this.category + "." + this.Name, this.@value);
+				DelayedActions.Remove(this);    // In case saved manually
+				this.Changed = false;           // The property may be changed again, while it is being saved.
 
-				this.Changed = false;
-				DelayedActions.Remove(this);	// In case saved manually
+				try
+				{
+					await RuntimeSettings.SetAsync(this.category + "." + this.Name, this.@value);
+				}
+				catch (Exception)
+				{
+					this.Changed = true;
+					throw;
+				}
 			}
 		}
 	}

@@ -4,9 +4,9 @@ using NeuroFeatures;
 using NeuroFeatures.EventArguments;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +22,8 @@ namespace LegalLab.Models.Tokens.Reports
 		: IDelayedAction
 	{
 		private readonly string tokenId = TokenId;
+		private int lastReportNr = 0;
+		private int shownReportNr = 0;
 
 		/// <summary>
 		/// Report tab
@@ -51,13 +53,13 @@ namespace LegalLab.Models.Tokens.Reports
 		public abstract Task<string> GetReportXaml();
 
 		/// <summary>
-		/// Parses report XAML
+		/// Extracts, and decodes, the images in report XAML.
 		/// </summary>
 		/// <param name="Xaml">String-representation of XAML</param>
-		/// <returns>Parsed XAML</returns>
-		public static UIElement ParseReport(string Xaml)
+		/// <param name="DynamicImages">Images found in the report.</param>
+		/// <returns>String-representation of XAML, with references to the images.</returns>
+		private static string ExtractImages(string Xaml, List<DynamicImageRef> DynamicImages)
 		{
-			List<DynamicImageRef> DynamicImages = [];
 			StringBuilder sb = new();
 			int i = 0;
 			int c = Xaml.Length;
@@ -85,13 +87,24 @@ namespace LegalLab.Models.Tokens.Reports
 						Width = M.Groups["Width"].Value,
 						Height = M.Groups["Height"].Value,
 						ContentType = M.Groups["ContentType"].Value,
-						Base64 = M.Groups["Base64"].Value,
+						Source = Convert.FromBase64String(M.Groups["Base64"].Value).ToBitmapImage(),
 						Alt = M.Groups["Alt"].Value
 					});
 				}
 			}
 
-			object Parsed = sb.ToString().ParseSimple();
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// Parses report XAML
+		/// </summary>
+		/// <param name="Xaml">String-representation of XAML</param>
+		/// <param name="DynamicImages">Images referenced in the XAML.</param>
+		/// <returns>Parsed XAML</returns>
+		private static UIElement ParseReport(string Xaml, List<DynamicImageRef> DynamicImages)
+		{
+			object Parsed = Xaml.ParseSimple();
 
 			if (Parsed is Panel Panel)
 			{
@@ -150,17 +163,7 @@ namespace LegalLab.Models.Tokens.Reports
 						if (!string.IsNullOrEmpty(Ref.Alt))
 							Image.ToolTip = Ref.Alt;
 
-						byte[] Bin = Convert.FromBase64String(Ref.Base64);
-
-						using MemoryStream ms = new(Bin);
-
-						BitmapImage BitmapImage = new();
-						BitmapImage.BeginInit();
-						BitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-						BitmapImage.StreamSource = ms;
-						BitmapImage.EndInit();
-
-						Image.Source = BitmapImage;
+						Image.Source = Ref.Source;
 					}
 				}
 			}
@@ -177,7 +180,7 @@ namespace LegalLab.Models.Tokens.Reports
 			public string Height;
 			public string Alt;
 			public string ContentType;
-			public string Base64;
+			public BitmapImage Source;
 		}
 
 		/// <summary>
@@ -187,7 +190,7 @@ namespace LegalLab.Models.Tokens.Reports
 		/// <param name="e">Event arguments.</param>
 		public virtual Task OnNewState(object Sender, NewStateEventArgs e)
 		{
-			DelayedActions.Add(this, DateTime.Now.AddSeconds(1));
+			this.ScheduleUpdate();
 			return Task.CompletedTask;
 		}
 
@@ -198,8 +201,17 @@ namespace LegalLab.Models.Tokens.Reports
 		/// <param name="e">Event arguments.</param>
 		public virtual Task OnVariablesUpdated(object Sender, VariablesUpdatedEventArgs e)
 		{
-			DelayedActions.Add(this, DateTime.Now.AddSeconds(1));
+			this.ScheduleUpdate();
 			return Task.CompletedTask;
+		}
+
+		private void ScheduleUpdate()
+		{
+			// An update that has been scheduled is not postponed, as the report would not be updated if the state-machine is
+			// updated continuously.
+
+			if (this.ScheduledFor == DateTime.MinValue)
+				DelayedActions.Add(this, DateTime.Now.AddSeconds(1));
 		}
 
 		/// <summary>
@@ -217,21 +229,39 @@ namespace LegalLab.Models.Tokens.Reports
 		}
 
 		/// <summary>
-		/// Generates the report.
+		/// Generates the report. The GUI thread only creates the controls of the report.
 		/// </summary>
 		/// <param name="Tab">Report Tab</param>
-		public virtual async Task GenerateReport(ReportTab Tab)
+		public async Task GenerateReport(ReportTab Tab)
 		{
-			this.tab = Tab;
-			
-			string Xaml = await this.GetReportXaml();
+			int Nr = Interlocked.Increment(ref this.lastReportNr);
 
-			await MainWindow.UpdateGui(() =>
+			this.tab = Tab;
+
+			Func<UIElement> CreateReport = await Task.Run(this.PrepareReport);
+
+			await MainWindow.CallOnGuiThread(() =>
 			{
-				UIElement Report = ParseReport(Xaml);
-				Tab.UpdateReport(Report);
+				if (Nr > this.shownReportNr)        // A later version of the report might have been generated faster.
+				{
+					this.shownReportNr = Nr;
+					Tab.UpdateReport(CreateReport());
+				}
+
 				return Task.CompletedTask;
 			});
+		}
+
+		/// <summary>
+		/// Does everything that has to be done to generate the report, except creating controls. It is not called by the GUI thread.
+		/// </summary>
+		/// <returns>Method that creates the controls of the report. It will be called by the GUI thread.</returns>
+		protected virtual async Task<Func<UIElement>> PrepareReport()
+		{
+			List<DynamicImageRef> DynamicImages = [];
+			string Xaml = ExtractImages(await this.GetReportXaml(), DynamicImages);
+
+			return () => ParseReport(Xaml, DynamicImages);
 		}
 	}
 }

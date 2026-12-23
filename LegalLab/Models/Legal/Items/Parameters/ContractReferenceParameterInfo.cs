@@ -14,8 +14,6 @@ namespace LegalLab.Models.Legal.Items.Parameters
 	/// </summary>
 	public class ContractReferenceParameterInfo : ParameterInfo
 	{
-		private readonly Property<object> label;
-		private readonly Property<string> labelAsMarkdown;
 		private readonly Property<string> contractId;
 		private readonly Property<string> localName;
 		private readonly Property<string> @namespace;
@@ -25,6 +23,8 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		private readonly Property<bool> required;
 
 		private ContractReferenceParameter contractReferenceParameter;
+		private object label = null;
+		private string labelAsMarkdown = null;
 
 		/// <summary>
 		/// Contains information about a contract reference parameter
@@ -39,13 +39,9 @@ namespace LegalLab.Models.Legal.Items.Parameters
 			IProperty Parameters)
 			: base(Contract, Parameter, Control, DesignModel, Parameters)
 		{
-			string Language = DesignModel?.Language ?? Contract.DefaultLanguage;
-
 			this.contractReferenceParameter = Parameter;
 
-			this.label = new Property<object>(nameof(this.Label), Parameter.ToSimpleXAML(Language, Contract).Result, this);
-			this.labelAsMarkdown = new Property<string>(nameof(this.LabelAsMarkdown), Parameter.ToMarkdown(Language, Contract, MarkdownType.ForEditing).Result.Trim(), this);
-			this.contractId = new Property<string>(nameof(this.Value), Parameter.Value?.Value, this);
+			this.contractId = new Property<string>(nameof(this.ContractId), Parameter.Value?.Value, this);
 			this.localName = new Property<string>(nameof(this.LocalName), Parameter.LocalName, this);
 			this.@namespace = new Property<string>(nameof(this.Namespace), Parameter.Namespace, this);
 			this.templateId = new Property<string>(nameof(this.TemplateId), Parameter.TemplateId, this);
@@ -55,12 +51,27 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		}
 
 		/// <summary>
-		/// Label (formatted) of the parameter.
+		/// Label (formatted) of the parameter. It is rendered when it is shown.
 		/// </summary>
 		public object Label
 		{
-			get => this.label.Value;
-			set => this.label.Value = value;
+			get
+			{
+				string Language = this.Language;
+				return this.label ??= XamlExtensions.RenderSimple(() => this.Contract.ToXAML(this.contractReferenceParameter.Labels, Language));
+			}
+		}
+
+		/// <inheritdoc/>
+		internal override void LanguageChanged()
+		{
+			this.label = null;
+			this.labelAsMarkdown = null;
+
+			this.RaisePropertyChanged(nameof(this.LabelAsMarkdown));
+			this.RaisePropertyChanged(nameof(this.Label));
+
+			base.LanguageChanged();
 		}
 
 		/// <summary>
@@ -68,19 +79,22 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		/// </summary>
 		public string LabelAsMarkdown
 		{
-			get => this.labelAsMarkdown.Value;
+			get => this.labelAsMarkdown ??= this.Contract.ToMarkdown(this.contractReferenceParameter.Labels, this.Language, MarkdownType.ForEditing)?.Trim() ?? string.Empty;
 			set
 			{
-				string Language = this.designModel?.Language ?? this.Contract.DefaultLanguage;
-				Waher.Networking.XMPP.Contracts.HumanReadable.Label Label = value.ToHumanReadableLabel(Language).Result;
+				string Language = this.Language;
+				Waher.Networking.XMPP.Contracts.HumanReadable.Label Label = Task.Run(() => value.ToHumanReadableLabel(Language)).Result;
 
 				if (Label is null)
 					this.contractReferenceParameter.Labels = this.contractReferenceParameter.Labels.Remove(Language);
 				else
 					this.contractReferenceParameter.Labels = this.contractReferenceParameter.Labels.Append(Label);
 
-				this.labelAsMarkdown.Value = value;
-				this.label.Value = value.ToSimpleXAML(this.Contract, Language).Result;
+				this.labelAsMarkdown = value;
+				this.label = null;
+
+				this.RaisePropertyChanged(nameof(this.LabelAsMarkdown));
+				this.RaisePropertyChanged(nameof(this.Label));
 			}
 		}
 

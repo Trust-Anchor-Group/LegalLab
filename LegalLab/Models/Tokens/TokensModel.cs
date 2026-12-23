@@ -1,12 +1,16 @@
 ﻿using LegalLab.Dialogs.AddXmlNote;
 using LegalLab.Extensions;
+using LegalLab.Models.Network;
 using LegalLab.Models.Tokens.Events;
+using LegalLab.Models.Tokens.Reports;
 using LegalLab.Tabs;
 using NeuroFeatures;
 using NeuroFeatures.EventArguments;
+using NeuroFeatures.Events;
 using NeuroFeatures.NoteCommands;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -22,15 +26,15 @@ namespace LegalLab.Models.Tokens
 	/// Tokens Model
 	/// </summary>
 	[Singleton]
-	public class TokensModel : PersistedModel, IDisposable
+	public class TokensModel : ComponentModel
 	{
-		private readonly List<TokenModel> tokens = [];
-		private readonly List<TokenTotal> totals = [];
+		private readonly ObservableCollection<TokenModel> tokens = [];      // Only used by the GUI thread.
 
 		private readonly NeuroFeaturesClient neuroFeaturesClient;
 
 		private TokenModel selectedItem = null;
 		private TokenEventDetail[] events = null;
+		private TokenTotal[] totals = [];
 		private Control[] tokenMenuItems = null;
 
 		private readonly Command addTextNote;
@@ -43,7 +47,7 @@ namespace LegalLab.Models.Tokens
 		/// <param name="Contracts">Contracts Client</param>
 		/// <param name="ComponentJid">Component JID</param>
 		public TokensModel(XmppClient Client, ContractsClient Contracts, string ComponentJid)
-			: base()
+			: base(Client)
 		{
 			this.neuroFeaturesClient = new NeuroFeaturesClient(Client, Contracts, ComponentJid);
 
@@ -57,31 +61,72 @@ namespace LegalLab.Models.Tokens
 			this.addXmlNote = new Command(this.CanExecuteAddNote, this.ExecuteAddXmlNote);
 		}
 
-		private Task NeuroFeaturesClient_TokenAdded(object Sender, TokenEventArgs e)
+		private async Task NeuroFeaturesClient_TokenAdded(object Sender, TokenEventArgs e)
 		{
-			MainWindow.UpdateGui(async () =>
+			await MainWindow.UpdateGui(() =>
 			{
-				TokenModel Token = await TokenModel.CreateAsync(this.neuroFeaturesClient, e.Token, "en", MainWindow.DesignModel);
-				Token.Selected += this.Token_Selected;
-				Token.Deselected += this.Token_Deselected;
-				Token.NoteAdded += this.Token_NoteAdded;
+				this.RemoveToken(e.Token.TokenId);      // If the token was known already, it has been updated.
+				this.tokens.Insert(0, this.CreateModel(e.Token));
 
-				lock (this.tokens)
-				{
-					this.tokens.Insert(0, Token);
-				}
-
-				this.RaisePropertyChanged(nameof(this.Tokens));
-
-				Task _ = this.LoadTotals();
+				return Task.CompletedTask;
 			});
 
-			return Task.CompletedTask;
+			await this.LoadTotals();
+		}
+
+		private async Task NeuroFeaturesClient_TokenRemoved(object Sender, TokenEventArgs e)
+		{
+			await MainWindow.UpdateGui(() =>
+			{
+				this.RemoveToken(e.Token.TokenId);
+				return Task.CompletedTask;
+			});
+
+			await this.LoadTotals();
+		}
+
+		private TokenModel CreateModel(Token Token)
+		{
+			TokenModel Result = new(this, this.neuroFeaturesClient, Token, "en", MainWindow.DesignModel);
+
+			Result.Selected += this.Token_Selected;
+			Result.Deselected += this.Token_Deselected;
+			Result.NoteAdded += this.Token_NoteAdded;
+
+			return Result;
+		}
+
+		private TokenModel FindToken(string TokenId)
+		{
+			foreach (TokenModel Token in this.tokens)
+			{
+				if (Token.TokenId == TokenId)
+					return Token;
+			}
+
+			return null;
+		}
+
+		private void RemoveToken(string TokenId)
+		{
+			TokenModel Token = this.FindToken(TokenId);
+
+			if (Token is not null)
+			{
+				Token.IsSelected = false;
+				this.tokens.Remove(Token);
+			}
 		}
 
 		private void Token_NoteAdded(object sender, EventArgs e)
 		{
-			this.LoadEvents();
+			MainWindow.UpdateGui(() =>
+			{
+				if (this.selectedItem == sender)
+					_ = this.LoadEvents();
+
+				return Task.CompletedTask;
+			});
 		}
 
 		private void Token_Deselected(object sender, EventArgs e)
@@ -103,40 +148,30 @@ namespace LegalLab.Models.Tokens
 		{
 			try
 			{
-				this.selectedItem = sender as TokenModel;
+				TokenModel Token = (TokenModel)sender;
+
+				this.selectedItem = Token;
 				this.RaisePropertyChanged(nameof(this.SelectedItem));
 
-				bool PrepareMenuItems = true;
+				this.events = [];
+				this.RaisePropertyChanged(nameof(this.Events));
 
-				if (this.selectedItem is not null)
+				// The menu is available at once. Note commands are updated when the state of the token is known.
+
+				this.PrepareTokenMenuItems();
+				_ = this.LoadEvents();
+
+				await this.UpdateNoteCommands(Token);
+
+				if (Token.Token.HasStateMachine && (Token.CurrentState is null || Token.CurrentVariables is null))
 				{
-					string TokenId = this.selectedItem.TokenId;
+					CurrentStateEventArgs e2 = await this.neuroFeaturesClient.GetCurrentStateAsync(Token.TokenId);
 
-					if (this.selectedItem.CurrentState is null || this.selectedItem.CurrentVariables is null)
-					{
-						await this.neuroFeaturesClient.GetCurrentState(TokenId, async (sender2, e2) =>
-						{
-							if (e2.Ok && this.selectedItem is not null && this.selectedItem.TokenId == TokenId)
-							{
-								PrepareMenuItems = false;
+					Token.StateUpdated(e2.CurrentState);
+					Token.VariablesUpdated(e2.Variables);
 
-								this.selectedItem.StateUpdated(e2.CurrentState);
-								this.selectedItem.VariablesUpdated(e2.Variables);
-								await this.selectedItem.UpdateNoteCommands();
-
-								await MainWindow.UpdateGui(async () =>
-								{
-									await this.PrepareTokenMenuItems();
-								});
-							}
-						}, null);
-					}
+					await this.UpdateNoteCommands(Token);
 				}
-
-				this.LoadEvents();
-
-				if (PrepareMenuItems)
-					await this.PrepareTokenMenuItems();
 			}
 			catch (Exception ex)
 			{
@@ -144,35 +179,55 @@ namespace LegalLab.Models.Tokens
 			}
 		}
 
-		private void LoadEvents()
+		private async Task UpdateNoteCommands(TokenModel Token)
 		{
-			this.events = [];
-			this.RaisePropertyChanged(nameof(this.Events));
-
-			this.neuroFeaturesClient.GetEvents(this.selectedItem.TokenId, 0, 100, (sender, e) =>
+			try
 			{
-				if (e.Ok && e.Events.Length > 0 && e.Events[0].TokenId == (string)e.State)
-				{
-					int i, c = e.Events.Length;
-					TokenEventDetail[] Events = new TokenEventDetail[c];
-
-					for (i = 0; i < c; i++)
-						Events[i] = TokenEventDetail.Create(e.Events[i]);
-
-					this.events = Events;
-
-					MainWindow.UpdateGui(() =>
-					{
-						this.RaisePropertyChanged(nameof(this.Events));
-						return Task.CompletedTask;
-					});
-				}
-
-				return Task.CompletedTask;
-			}, this.selectedItem.TokenId);
+				if (await Token.UpdateNoteCommands() && Token == this.selectedItem)
+					this.PrepareTokenMenuItems();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
-		private async Task PrepareTokenMenuItems()
+		/// <summary>
+		/// Loads the events of the selected token. Has to be called from the GUI thread.
+		/// </summary>
+		private async Task LoadEvents()
+		{
+			TokenModel Token = this.selectedItem;
+
+			if (Token is null)
+				return;
+
+			try
+			{
+				TokenEvent[] Events = await this.neuroFeaturesClient.GetEventsAsync(Token.TokenId, 0, 100);
+
+				if (Token == this.selectedItem)     // Another token might have been selected in the meantime.
+				{
+					List<TokenEventDetail> Details = [];
+
+					foreach (TokenEvent Event in Events)
+					{
+						TokenEventDetail Detail = TokenEventDetail.Create(Event);
+						if (Detail is not null)
+							Details.Add(Detail);
+					}
+
+					this.events = [.. Details];
+					this.RaisePropertyChanged(nameof(this.Events));
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		private void PrepareTokenMenuItems()
 		{
 			List<Control> Items = [];
 			TokenModel Model = this.selectedItem;
@@ -220,7 +275,7 @@ namespace LegalLab.Models.Tokens
 					});
 				}
 
-				if (Model.Token.HasEmbeddedLayout)
+				if (Model.HasEmbeddedLayout)
 				{
 					Items.Add(new Separator());
 
@@ -231,13 +286,11 @@ namespace LegalLab.Models.Tokens
 					});
 				}
 
-				KeyValuePair<NoteCommand, int>[] Commands = await Model.GetContextSpecificNoteCommands(true);
-
-				if (Commands.Length > 0)
+				if (Model.VisibleNoteCommands.Length > 0)
 				{
 					Items.Add(new Separator());
 
-					foreach (KeyValuePair<NoteCommand, int> P in Commands)
+					foreach (KeyValuePair<NoteCommand, int> P in Model.VisibleNoteCommands)
 					{
 						NoteCommand Command = P.Key;
 						int i = P.Value;
@@ -257,38 +310,19 @@ namespace LegalLab.Models.Tokens
 			this.RaisePropertyChanged(nameof(this.TokenMenuItems));
 		}
 
-		private Task NeuroFeaturesClient_TokenRemoved(object Sender, TokenEventArgs e)
+		/// <inheritdoc/>
+		public override void Dispose()
 		{
-			MainWindow.UpdateGui(() =>
-			{
-				lock (this.tokens)
-				{
-					int i, c = this.tokens.Count;
-
-					for (i = 0; i < c; i++)
-					{
-						if (this.tokens[i].TokenId == e.Token.TokenId)
-						{
-							this.tokens.RemoveAt(i);
-							break;
-						}
-					}
-				}
-
-				this.RaisePropertyChanged(nameof(this.Tokens));
-
-				Task _ = this.LoadTotals();
-
-				return Task.CompletedTask;
-			});
-
-			return Task.CompletedTask;
+			base.Dispose();
+			this.neuroFeaturesClient.Dispose();
 		}
 
 		/// <inheritdoc/>
-		public void Dispose()
+		protected override void UpdateCommands()
 		{
-			this.neuroFeaturesClient.Dispose();
+			this.addTextNote.RaiseCanExecuteChanged();
+			this.addXmlNote.RaiseCanExecuteChanged();
+			this.selectedItem?.UpdateCommands();
 		}
 
 		/// <summary>
@@ -297,18 +331,9 @@ namespace LegalLab.Models.Tokens
 		public NeuroFeaturesClient NeuroFeaturesClient => this.neuroFeaturesClient;
 
 		/// <summary>
-		/// Account events
+		/// Tokens of the account.
 		/// </summary>
-		public IEnumerable<TokenModel> Tokens
-		{
-			get
-			{
-				lock (this.tokens)
-				{
-					return [.. this.tokens];
-				}
-			}
-		}
+		public ObservableCollection<TokenModel> Tokens => this.tokens;
 
 		/// <summary>
 		/// Selected item
@@ -329,16 +354,10 @@ namespace LegalLab.Models.Tokens
 		/// </summary>
 		public Control[] TokenMenuItems => this.tokenMenuItems;
 
-		public IEnumerable<TokenTotal> Totals
-		{
-			get
-			{
-				lock (this.totals)
-				{
-					return [.. this.totals];
-				}
-			}
-		}
+		/// <summary>
+		/// Number of tokens, and total value of tokens, for each currency.
+		/// </summary>
+		public TokenTotal[] Totals => this.totals;
 
 		private async Task LoadTotals()
 		{
@@ -347,12 +366,7 @@ namespace LegalLab.Models.Tokens
 				TokenTotalsEventArgs e = await this.neuroFeaturesClient.GetTotalsAsync();
 				if (e.Ok)
 				{
-					lock (this.totals)
-					{
-						this.totals.Clear();
-						this.totals.AddRange(e.Totals);
-					}
-
+					this.totals = e.Totals;
 					this.RaisePropertyChanged(nameof(this.Totals));
 				}
 			}
@@ -374,7 +388,7 @@ namespace LegalLab.Models.Tokens
 
 		private bool CanExecuteAddNote()
 		{
-			return this.selectedItem is not null;
+			return this.selectedItem is not null && this.IsConnected;
 		}
 
 		private async Task ExecuteAddTextNote()
@@ -390,7 +404,7 @@ namespace LegalLab.Models.Tokens
 					try
 					{
 						await this.neuroFeaturesClient.AddTextNoteAsync(this.selectedItem.TokenId, s);
-						this.LoadEvents();
+						await this.LoadEvents();
 					}
 					catch (Exception ex)
 					{
@@ -408,7 +422,7 @@ namespace LegalLab.Models.Tokens
 			{
 				AddXmlNoteDialog Dialog = new()
 				{
-					Owner = MainWindow.currentInstance
+					Owner = MainWindow.DialogOwner
 				};
 				AddXmlNoteModel Model = new(Dialog)
 				{
@@ -432,7 +446,7 @@ namespace LegalLab.Models.Tokens
 				try
 				{
 					await this.neuroFeaturesClient.AddXmlNoteAsync(this.selectedItem.TokenId, s);
-					this.LoadEvents();
+					await this.LoadEvents();
 				}
 				catch (Exception ex)
 				{
@@ -455,32 +469,24 @@ namespace LegalLab.Models.Tokens
 			int Offset = 0;
 			int c = 20;
 
-			TokensEventArgs e2 = await this.neuroFeaturesClient.GetTokensAsync(Offset, c);
-			while (e2.Ok)
+			TokensEventArgs e = await this.neuroFeaturesClient.GetTokensAsync(Offset, c);
+			while (e.Ok && e.Tokens.Length > 0)
 			{
-				await MainWindow.UpdateGui(async () =>
-				{
-					foreach (Token Token in e2.Tokens)
-					{
-						TokenModel TokenModel = await TokenModel.CreateAsync(this.neuroFeaturesClient, Token, "en", MainWindow.DesignModel);
-						TokenModel.Selected += this.Token_Selected;
-						TokenModel.Deselected += this.Token_Deselected;
-						TokenModel.NoteAdded += this.Token_NoteAdded;
+				Token[] Tokens = e.Tokens;
 
-						lock (this.tokens)
-						{
-							this.tokens.Add(TokenModel);
-						}
+				await MainWindow.UpdateGui(() =>
+				{
+					foreach (Token Token in Tokens)
+					{
+						if (this.FindToken(Token.TokenId) is null)      // Tokens may be added while tokens are being loaded.
+							this.tokens.Add(this.CreateModel(Token));
 					}
 
-					this.RaisePropertyChanged(nameof(this.Tokens));
+					return Task.CompletedTask;
 				});
 
-				Offset += e2.Tokens.Length;
-				if (e2.Tokens.Length == 0)
-					break;
-
-				e2 = await this.neuroFeaturesClient.GetTokensAsync(Offset, c);
+				Offset += Tokens.Length;
+				e = await this.neuroFeaturesClient.GetTokensAsync(Offset, c);
 			}
 
 			await base.Start();
@@ -488,86 +494,47 @@ namespace LegalLab.Models.Tokens
 
 		private Task NeuroFeaturesClient_VariablesUpdated(object Sender, VariablesUpdatedEventArgs e)
 		{
-			MainWindow.UpdateGui(async () =>
-			{
-				try
-				{
-					foreach (TokenModel Token in this.tokens)
-					{
-						if (Token.TokenId == e.TokenId)
-						{
-							Token.VariablesUpdated(e.Variables);
-							await Token.UpdateNoteCommands();
-
-							if (this.selectedItem?.Token.TokenId == e.TokenId)
-							{
-								await this.PrepareTokenMenuItems();
-							}
-						}
-					}
-
-					foreach (object Control in MainWindow.currentInstance.TabControl.Items)
-					{
-						if (Control is not TabItem Tab)
-							continue;
-
-						if (Tab.Content is not ReportTab ReportTab)
-							continue;
-
-						if (ReportTab.Report.TokenId != e.TokenId)
-							continue;
-
-						await ReportTab.Report.OnVariablesUpdated(Sender, e);
-					}
-				}
-				catch (Exception ex)
-				{
-					MainWindow.ErrorBox(ex.Message);
-				}
-			});
-
-			return Task.CompletedTask;
+			return this.StateMachineUpdated(e.TokenId,
+				(Token) => Token.VariablesUpdated(e.Variables),
+				(Report) => Report.OnVariablesUpdated(Sender, e));
 		}
 
 		private Task NeuroFeaturesClient_StateUpdated(object Sender, NewStateEventArgs e)
 		{
-			MainWindow.UpdateGui(async () =>
+			return this.StateMachineUpdated(e.TokenId,
+				(Token) => Token.StateUpdated(e.NewState),
+				(Report) => Report.OnNewState(Sender, e));
+		}
+
+		private async Task StateMachineUpdated(string TokenId, Action<TokenModel> UpdateToken, Func<TokenReport, Task> UpdateReport)
+		{
+			List<TokenReport> Reports = [];
+
+			await MainWindow.UpdateGui(() =>
 			{
-				try
+				TokenModel Token = this.FindToken(TokenId);
+
+				if (Token is not null)
 				{
-					foreach (TokenModel Token in this.tokens)
-					{
-						if (Token.TokenId == e.TokenId)
-						{
-							Token.StateUpdated(e.NewState);
-							await Token.UpdateNoteCommands();
+					UpdateToken(Token);
 
-							if (this.selectedItem?.Token.TokenId == e.TokenId)
-								await this.PrepareTokenMenuItems();
-						}
-					}
+					// The note commands of other tokens are updated when the tokens are selected.
 
-					foreach (object Control in MainWindow.currentInstance.TabControl.Items)
-					{
-						if (Control is not TabItem Tab)
-							continue;
-
-						if (Tab.Content is not ReportTab ReportTab)
-							continue;
-
-						if (ReportTab.Report.TokenId != e.TokenId)
-							continue;
-
-						await ReportTab.Report.OnNewState(Sender, e);
-					}
+					if (Token == this.selectedItem)
+						_ = this.UpdateNoteCommands(Token);
 				}
-				catch (Exception ex)
+
+				foreach (object Item in MainWindow.currentInstance.TabControl.Items)
 				{
-					MainWindow.ErrorBox(ex.Message);
+					if (Item is TabItem { Content: ReportTab ReportTab } && ReportTab.Report.TokenId == TokenId)
+						Reports.Add(ReportTab.Report);
 				}
+
+				return Task.CompletedTask;
 			});
 
-			return Task.CompletedTask;
+			foreach (TokenReport Report in Reports)
+				await UpdateReport(Report);
 		}
 
 	}

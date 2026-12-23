@@ -1,5 +1,5 @@
-﻿using System.Threading.Tasks;
-using System.Windows.Controls;
+﻿using LegalLab.Models.Items;
+using System.Threading.Tasks;
 using Waher.Events;
 
 namespace LegalLab.Models.Events
@@ -8,25 +8,15 @@ namespace LegalLab.Models.Events
 	/// Event Sink, that outputs items to a ListView control.
 	/// From the IoTGateway project, with permission.
 	/// </summary>
-	public class ListViewEventSink(ListView View, int MaxCount) 
+	/// <param name="Items">Items shown in the ListView control.</param>
+	public class ListViewEventSink(ItemFeed<LogItem> Items)
 		: EventSink(string.Empty)
 	{
-		private readonly ListView view = View;
-		private readonly int maxCount = MaxCount;
+		private readonly ItemFeed<LogItem> items = Items;
 
 		public override Task Queue(Event Event)
 		{
-			MainWindow.UpdateGui(this.AddItem, Event);
-			return Task.CompletedTask;
-		}
-
-		private Task AddItem(object P)
-		{
-			if (this.view.Items.Count >= this.maxCount)
-				this.view.Items.RemoveAt(0);
-
-			this.view.Items.Add(new LogItem((Event)P));
-
+			this.items.Add(new LogItem(Event));
 			return Task.CompletedTask;
 		}
 	}

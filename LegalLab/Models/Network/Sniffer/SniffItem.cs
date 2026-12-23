@@ -24,12 +24,12 @@ namespace LegalLab.Models.Network.Sniffer
 	/// <param name="Type">Type of sniff record.</param>
 	/// <param name="Message">Message</param>
 	/// <param name="Data">Optional binary data.</param>
-	/// <param name="ForegroundColor">Foreground Color</param>
-	/// <param name="BackgroundColor">Background Color</param>
+	/// <param name="Foreground">Foreground brush</param>
+	/// <param name="Background">Background brush</param>
 	/// <param name="Sniffer">Sniffer owning the item.</param>
 	public class SniffItem(DateTime Timestamp, SniffItemType Type, string Message,
-		byte[] Data, Color ForegroundColor, Color BackgroundColor, ListViewSniffer Sniffer) 
-		: ColorableItem(ForegroundColor, BackgroundColor)
+		byte[] Data, Brush Foreground, Brush Background, ListViewSniffer Sniffer)
+		: ColorableItem(Foreground, Background)
 	{
 		private readonly SniffItemType type = Type;
 		private readonly DateTime timestamp = Timestamp;

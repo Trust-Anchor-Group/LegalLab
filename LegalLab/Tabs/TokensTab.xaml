@@ -41,6 +41,7 @@
         </ScrollViewer>
         <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding Events, Converter={conv:VisibleIfNotNull}}">
             <ListView HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Auto" 
+                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   ItemsSource="{Binding Events}" SelectionMode="Single" MaxHeight="100">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
@@ -107,6 +108,7 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding SelectedItem, Converter={conv:VisibleIfNotNull}}">
             <ListView HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Auto" 
+                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   ItemsSource="{Binding Details}" SelectionMode="Single" DataContext="{Binding SelectedItem}" MaxHeight="400">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
@@ -134,7 +136,8 @@
                 </ListView.View>
             </ListView>
         </StackPanel>
-        <ListView HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Visible" 
+        <ListView Name="TokenListView" HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   ItemsSource="{Binding Tokens}" DockPanel.Dock="Right" SelectionMode="Single">
             <ListView.ContextMenu>
                 <ContextMenu ItemsSource="{Binding TokenMenuItems}" />
@@ -150,7 +153,7 @@
                     <GridViewColumn Header="" Width="32">
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
-                                <Image Source="{Binding Glyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Image Source="{Binding Glyph, IsAsync=True}" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>

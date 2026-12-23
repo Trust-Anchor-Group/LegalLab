@@ -6,9 +6,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Xml;
-using Waher.Runtime.Inventory;
 
 namespace LegalLab.Tabs
 {
@@ -17,13 +15,10 @@ namespace LegalLab.Tabs
 	/// </summary>
 	public partial class DesignTab : UserControl
 	{
-		private readonly DesignModel model;
+		private DesignModel model = null;
 
 		public DesignTab()
 		{
-			this.model = Types.InstantiateDefault<DesignModel>(false);
-			this.model.PropertyChanged += this.Model_PropertyChanged;
-
 			// Register AvalonEdit Syntax Highlighting for Smart Contract Markdown documents:
 
 			byte[] Bin = Waher.Runtime.IO.Resources.LoadResource(typeof(DesignModel).Namespace + ".AvalonExtensions.SmartContractMarkdown.xshd", typeof(App).Assembly);
@@ -33,6 +28,24 @@ namespace LegalLab.Tabs
 			HighlightingManager.Instance.RegisterHighlighting(Def.Name, [], Def);
 
 			this.InitializeComponent();
+
+			this.DataContextChanged += this.DesignTab_DataContextChanged;
+		}
+
+		private void DesignTab_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+		{
+			if (this.model is not null)
+				this.model.PropertyChanged -= this.Model_PropertyChanged;
+
+			this.model = e.NewValue as DesignModel;
+
+			if (this.model is not null)
+			{
+				this.model.PropertyChanged += this.Model_PropertyChanged;
+
+				this.ShowHumanReadableMarkdown();
+				this.ShowMachineReadableXml();
+			}
 		}
 
 		private void Model_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -40,38 +53,45 @@ namespace LegalLab.Tabs
 			switch (e.PropertyName)
 			{
 				case nameof(DesignModel.HumanReadableMarkdown):
-					string Markdown = this.model.HumanReadableMarkdown;
-					if (Markdown != this.HumanReadableMarkdownEditor.Text)
-						this.HumanReadableMarkdownEditor.Text = Markdown;
+					this.ShowHumanReadableMarkdown();
 					break;
 
 				case nameof(DesignModel.MachineReadable):
-					string Xml = this.model.MachineReadable;
-					if (Xml != this.MachineReadableXmlEditor.Text)
-						this.MachineReadableXmlEditor.Text = Xml;
+					this.ShowMachineReadableXml();
 					break;
 			}
 		}
 
-		private void OpenAiKey_PasswordChanged(object sender, RoutedEventArgs e)
+		private void ShowHumanReadableMarkdown()
 		{
-			this.model.OpenAiKey = this.OpenAiKey.Password;
+			string Markdown = this.model.HumanReadableMarkdown;
+			if (Markdown != this.HumanReadableMarkdownEditor.Text)
+				this.HumanReadableMarkdownEditor.Text = Markdown;
 		}
 
-		private void Hyperlink_Click(object sender, RoutedEventArgs e)
+		private void ShowMachineReadableXml()
 		{
-			if (sender is Hyperlink Link)
-				MainWindow.OpenUrl(Link.NavigateUri);
+			string Xml = this.model.MachineReadable;
+			if (Xml != this.MachineReadableXmlEditor.Text)
+				this.MachineReadableXmlEditor.Text = Xml;
+		}
+
+		private void OpenAiKey_PasswordChanged(object sender, RoutedEventArgs e)
+		{
+			if (this.model is not null)
+				this.model.OpenAiKey = this.OpenAiKey.Password;
 		}
 
 		private void HumanReadableMarkdownEditor_TextChanged(object sender, EventArgs e)
 		{
-			this.model.HumanReadableMarkdown = this.HumanReadableMarkdownEditor.Text;
+			if (this.model is not null)
+				this.model.HumanReadableMarkdown = this.HumanReadableMarkdownEditor.Text;
 		}
 
 		private void MachineReadableXmlEditor_TextChanged(object sender, EventArgs e)
 		{
-			this.model.MachineReadable = this.MachineReadableXmlEditor.Text;
+			if (this.model is not null)
+				this.model.MachineReadable = this.MachineReadableXmlEditor.Text;
 		}
 	}
 }

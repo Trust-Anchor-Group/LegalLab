@@ -84,7 +84,7 @@ namespace LegalLab.Models
 		/// </summary>
 		public virtual Task Action()
 		{
-			if (!this.OnAction.Raise(this, EventArgs.Empty))
+			if (this.OnAction.Raise(this, EventArgs.Empty))
 				this.changed = false;
 
 			return Task.CompletedTask;

@@ -1,8 +1,9 @@
-﻿using LegalLab.Tabs;
+﻿using LegalLab.Extensions;
 using NeuroFeatures;
 using SkiaSharp;
-using System.IO;
+using System;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using Waher.Script;
@@ -23,42 +24,20 @@ namespace LegalLab.Models.Tokens.Reports
 		/// <returns>Title</returns>
 		public override Task<string> GetTitle() => Task.FromResult("Layout");
 
-		/// <summary>
-		/// Generates the report.
-		/// </summary>
-		/// <param name="Tab">Report Tab</param>
-		public override async Task GenerateReport(ReportTab Tab)
+		/// <inheritdoc/>
+		protected override async Task<Func<UIElement>> PrepareReport()
 		{
-			this.tab = Tab;
-		
 			Variables Variables = [];
 			using SKImage Image = await this.token.RenderEmbeddedLayout(Variables);
 			using SKData Data = Image.Encode(SKEncodedImageFormat.Png, 100);
-			byte[] Bin = Data.ToArray();
+			BitmapImage BitmapImage = Data.ToArray().ToBitmapImage();
 
-			await MainWindow.UpdateGui(() =>
+			return () => new Image()
 			{
-				BitmapImage BitmapImage;
-
-				using (MemoryStream ms = new(Bin))
-				{
-					BitmapImage = new BitmapImage();
-					BitmapImage.BeginInit();
-					BitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-					BitmapImage.StreamSource = ms;
-					BitmapImage.EndInit();
-				}
-
-				Image ImageBlock = new()
-				{
-					Source = BitmapImage,
-					Width = BitmapImage.Width,
-					Height = BitmapImage.Height
-				};
-
-				Tab.UpdateReport(ImageBlock);
-				return Task.CompletedTask;
-			});
+				Source = BitmapImage,
+				Width = BitmapImage.Width,
+				Height = BitmapImage.Height
+			};
 		}
 
 		/// <summary>

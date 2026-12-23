@@ -6,13 +6,13 @@ using LegalLab.Converters;
 using LegalLab.Dialogs.BuyEDaler;
 using LegalLab.Dialogs.SellEDaler;
 using LegalLab.Dialogs.TransferEDaler;
+using LegalLab.Models.Legal;
 using LegalLab.Models.Network;
 using NeuroFeatures.EventArguments;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Collections.ObjectModel;
 using System.Threading.Tasks;
-using System.Windows.Controls;
 using System.Windows.Input;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.Contracts;
@@ -26,7 +26,7 @@ namespace LegalLab.Models.Wallet
 	/// Wallet Model
 	/// </summary>
 	[Singleton]
-	public class WalletModel : PersistedModel, IDisposable
+	public class WalletModel : ComponentModel
 	{
 		private readonly Property<decimal> amount;
 		private readonly Property<decimal> reserved;
@@ -36,7 +36,7 @@ namespace LegalLab.Models.Wallet
 		private readonly Property<DateTime> timestamp;
 		private readonly Property<string> uri;
 
-		private readonly List<AccountEventWrapper> events = [];
+		private readonly ObservableCollection<AccountEventWrapper> events = [];     // Only used by the GUI thread.
 
 		private readonly Command sendUri;
 		private readonly Command transferEDaler;
@@ -50,6 +50,7 @@ namespace LegalLab.Models.Wallet
 		private AccountEventWrapper selectedItem = null;
 		private string optionsTransactionId = null;
 		private string optionsContractId = null;
+		private bool sendingUri = false;
 
 		/// <summary>
 		/// Wallet Model
@@ -59,7 +60,7 @@ namespace LegalLab.Models.Wallet
 		/// <param name="ComponentJid">Component JID</param>
 		/// <param name="Network">Network model</param>
 		public WalletModel(XmppClient Client, ContractsClient Contracts, string ComponentJid, NetworkModel Network)
-			: base()
+			: base(Client)
 		{
 			this.amount = new Property<decimal>(nameof(this.Amount), 0, this);
 			this.pending = new Property<decimal>(nameof(this.Pending), 0, this);
@@ -93,20 +94,43 @@ namespace LegalLab.Models.Wallet
 			this.eDalerClient.SellEDalerOptionsError += this.EDalerClient_SellEDalerOptionsError;
 		}
 
+		/// <inheritdoc/>
+		protected override void UpdateCommands()
+		{
+			this.sendUri.RaiseCanExecuteChanged();
+			this.transferEDaler.RaiseCanExecuteChanged();
+			this.buyEDaler.RaiseCanExecuteChanged();
+			this.sellEDaler.RaiseCanExecuteChanged();
+		}
+
 		private async Task EDalerClient_BalanceUpdated(object Sender, BalanceEventArgs e)
 		{
-			await this.SetBalance(e.Balance);
+			// The next message is processed when this method has to wait. To show the last balance received, balances have to be set
+			// before anything is waited for.
 
-			AccountEventWrapper Item = new(e.Balance.Event);
+			Task EventAdded = Task.CompletedTask;
+
+			if (e.Balance.Event is not null)
+			{
+				EventAdded = MainWindow.UpdateGui(() =>
+				{
+					this.events.Insert(0, this.CreateItem(e.Balance.Event));
+					return Task.CompletedTask;
+				});
+			}
+
+			await this.SetBalance(e.Balance);
+			await EventAdded;
+		}
+
+		private AccountEventWrapper CreateItem(AccountEvent Event)
+		{
+			AccountEventWrapper Item = new(Event);
+
 			Item.Selected += this.Item_Selected;
 			Item.Deselected += this.Item_Deselected;
 
-			lock (this.events)
-			{
-				this.events.Insert(0, Item);
-			}
-
-			this.RaisePropertyChanged(nameof(this.Events));
+			return Item;
 		}
 
 		private void Item_Deselected(object sender, EventArgs e)
@@ -125,8 +149,9 @@ namespace LegalLab.Models.Wallet
 		}
 
 		/// <inheritdoc/>
-		public void Dispose()
+		public override void Dispose()
 		{
+			base.Dispose();
 			this.eDalerClient.Dispose();
 		}
 
@@ -233,16 +258,7 @@ namespace LegalLab.Models.Wallet
 		/// <summary>
 		/// Account events
 		/// </summary>
-		public IEnumerable<AccountEventWrapper> Events
-		{
-			get
-			{
-				lock (this.events)
-				{
-					return [.. this.events];
-				}
-			}
-		}
+		public ObservableCollection<AccountEventWrapper> Events => this.events;
 
 		/// <summary>
 		/// Selected item
@@ -260,11 +276,15 @@ namespace LegalLab.Models.Wallet
 
 		private bool CanExecuteSendUri()
 		{
-			return this.eDalerClient.Client.State == XmppState.Connected && !string.IsNullOrEmpty(this.Uri);
+			return this.IsConnected && !string.IsNullOrEmpty(this.Uri) && !this.sendingUri;
 		}
 
 		private async Task ExecuteSendUri()
 		{
+			this.sendingUri = true;     // Disables the button, so the URI is not sent twice.
+			this.sendUri.RaiseCanExecuteChanged();
+
+			MainWindow.MouseHourglass();
 			try
 			{
 				if (!EDalerUri.TryParse(this.Uri, out EDalerUri Uri))
@@ -282,11 +302,31 @@ namespace LegalLab.Models.Wallet
 
 				await this.eDalerClient.SendEDalerUriAsync(this.Uri);
 				this.Uri = string.Empty;
+
+				MainWindow.MouseDefault();
 			}
 			catch (Exception ex)
 			{
 				MainWindow.ErrorBox(ex.Message);
 			}
+			finally
+			{
+				this.sendingUri = false;
+				this.sendUri.RaiseCanExecuteChanged();
+			}
+		}
+
+		/// <summary>
+		/// Gets the currency to propose to the user: The currency of the wallet, if known, or the currency used by the broker.
+		/// </summary>
+		/// <returns>Currency</returns>
+		private async Task<string> GetDefaultCurrency()
+		{
+			if (!string.IsNullOrEmpty(this.Currency) || this.networkModel.Tokens is null)
+				return this.Currency;
+
+			CreationAttributesEventArgs e = await this.networkModel.Tokens.NeuroFeaturesClient.GetCreationAttributesAsync();
+			return e.Currency;
 		}
 
 		/// <summary>
@@ -296,7 +336,7 @@ namespace LegalLab.Models.Wallet
 
 		private bool CanTransferEDaler()
 		{
-			return this.eDalerClient.Client.State == XmppState.Connected;
+			return this.IsConnected;
 		}
 
 		private async Task ExecuteTransferEDaler()
@@ -305,12 +345,15 @@ namespace LegalLab.Models.Wallet
 			{
 				MainWindow.MouseHourglass();
 
-				CreationAttributesEventArgs DefaultArgs = await this.networkModel.Tokens.NeuroFeaturesClient.GetCreationAttributesAsync();
+				string DefaultCurrency = await this.GetDefaultCurrency();
 
 				MainWindow.MouseDefault();
 
-				TransferEDalerDialog Dialog = new();
-				TransferEDalerModel Model = new(Dialog, string.IsNullOrEmpty(this.currency.Value) ? DefaultArgs.Currency : this.currency.Value);
+				TransferEDalerDialog Dialog = new()
+				{
+					Owner = MainWindow.DialogOwner
+				};
+				TransferEDalerModel Model = new(Dialog, DefaultCurrency);
 
 				bool? Result = Dialog.ShowDialog();
 				if (!Result.HasValue || !Result.Value)
@@ -334,7 +377,7 @@ namespace LegalLab.Models.Wallet
 
 		private bool CanBuyEDaler()
 		{
-			return this.eDalerClient.Client.State == XmppState.Connected;
+			return this.IsConnected;
 		}
 
 		private async Task ExecuteBuyEDaler()
@@ -347,12 +390,15 @@ namespace LegalLab.Models.Wallet
 				if (Providers.Length == 0)
 					throw new Exception("No providers available for buying eDaler®.");
 
-				CreationAttributesEventArgs DefaultArgs = await this.networkModel.Tokens.NeuroFeaturesClient.GetCreationAttributesAsync();
+				string DefaultCurrency = await this.GetDefaultCurrency();
 
 				MainWindow.MouseDefault();
 
-				BuyEDalerDialog Dialog = new();
-				BuyEDalerModel Model = new(Dialog, Providers, string.IsNullOrEmpty(this.currency.Value) ? DefaultArgs.Currency : this.currency.Value);
+				BuyEDalerDialog Dialog = new()
+				{
+					Owner = MainWindow.DialogOwner
+				};
+				BuyEDalerModel Model = new(Dialog, Providers, DefaultCurrency);
 
 				bool? Result = Dialog.ShowDialog();
 				if (!Result.HasValue || !Result.Value)
@@ -415,19 +461,8 @@ namespace LegalLab.Models.Wallet
 
 		private Task EDalerClient_BuyEDalerClientUrlReceived(object Sender, BuyEDalerClientUrlEventArgs e)
 		{
-			OpenUrl(e.ClientUrl);
+			MainWindow.OpenUrl(e.ClientUrl);
 			return Task.CompletedTask;
-		}
-
-		internal static void OpenUrl(string Url)
-		{
-			ProcessStartInfo StartInfo = new()
-			{
-				FileName = Url,
-				UseShellExecute = true
-			};
-
-			Process.Start(StartInfo);
 		}
 
 		private Task EDalerClient_BuyEDalerCompleted(object Sender, PaymentCompletedEventArgs e)
@@ -444,14 +479,13 @@ namespace LegalLab.Models.Wallet
 
 		private Task EDalerClient_BuyEDalerOptionsClientUrlReceived(object Sender, BuyEDalerClientUrlEventArgs e)
 		{
-			OpenUrl(e.ClientUrl);
+			MainWindow.OpenUrl(e.ClientUrl);
 			return Task.CompletedTask;
 		}
 
 		private Task EDalerClient_BuyEDalerOptionsCompleted(object Sender, PaymentOptionsEventArgs e)
 		{
-			this.ContractOptionsReceived(e.TransactionId, e.Options);
-			return Task.CompletedTask;
+			return this.ContractOptionsReceived(e.TransactionId, e.Options);
 		}
 
 		private Task EDalerClient_BuyEDalerOptionsError(object Sender, PaymentErrorEventArgs e)
@@ -467,7 +501,7 @@ namespace LegalLab.Models.Wallet
 
 		private bool CanSellEDaler()
 		{
-			return this.eDalerClient.Client.State == XmppState.Connected;
+			return this.IsConnected;
 		}
 
 		private async Task ExecuteSellEDaler()
@@ -480,12 +514,15 @@ namespace LegalLab.Models.Wallet
 				if (Providers.Length == 0)
 					throw new Exception("No providers available for selling eDaler®.");
 
-				CreationAttributesEventArgs DefaultArgs = await this.networkModel.Tokens.NeuroFeaturesClient.GetCreationAttributesAsync();
+				string DefaultCurrency = await this.GetDefaultCurrency();
 
 				MainWindow.MouseDefault();
 
-				SellEDalerDialog Dialog = new();
-				SellEDalerModel Model = new(Dialog, Providers, string.IsNullOrEmpty(this.currency.Value) ? DefaultArgs.Currency : this.currency.Value);
+				SellEDalerDialog Dialog = new()
+				{
+					Owner = MainWindow.DialogOwner
+				};
+				SellEDalerModel Model = new(Dialog, Providers, DefaultCurrency);
 
 				bool? Result = Dialog.ShowDialog();
 				if (!Result.HasValue || !Result.Value)
@@ -548,7 +585,7 @@ namespace LegalLab.Models.Wallet
 
 		private Task EDalerClient_SellEDalerClientUrlReceived(object Sender, SellEDalerClientUrlEventArgs e)
 		{
-			OpenUrl(e.ClientUrl);
+			MainWindow.OpenUrl(e.ClientUrl);
 			return Task.CompletedTask;
 		}
 
@@ -566,14 +603,13 @@ namespace LegalLab.Models.Wallet
 
 		private Task EDalerClient_SellEDalerOptionsClientUrlReceived(object Sender, SellEDalerClientUrlEventArgs e)
 		{
-			OpenUrl(e.ClientUrl);
+			MainWindow.OpenUrl(e.ClientUrl);
 			return Task.CompletedTask;
 		}
 
 		private Task EDalerClient_SellEDalerOptionsCompleted(object Sender, PaymentOptionsEventArgs e)
 		{
-			this.ContractOptionsReceived(e.TransactionId, e.Options);
-			return Task.CompletedTask;
+			return this.ContractOptionsReceived(e.TransactionId, e.Options);
 		}
 
 		private Task EDalerClient_SellEDalerOptionsError(object Sender, PaymentErrorEventArgs e)
@@ -593,34 +629,38 @@ namespace LegalLab.Models.Wallet
 
 			await this.SetBalance(await this.eDalerClient.GetBalanceAsync());
 
-			(AccountEvent[] Events, bool More) = await this.eDalerClient.GetAccountEventsAsync(50);
+			(AccountEvent[] Events, bool _) = await this.eDalerClient.GetAccountEventsAsync(50);
 
-			lock (this.events)
+			await MainWindow.UpdateGui(() =>
 			{
+				int NrReceived = this.events.Count;     // Events may be received while events are being loaded.
+
 				foreach (AccountEvent Event in Events)
 				{
-					AccountEventWrapper Item = new(Event);
-					Item.Selected += this.Item_Selected;
-					Item.Deselected += this.Item_Deselected;
+					bool Found = false;
 
-					this.events.Add(Item);
+					for (int i = 0; i < NrReceived && !Found; i++)
+						Found = this.events[i].TransactionId == Event.TransactionId && this.events[i].Timestamp == Event.Timestamp;
+
+					if (!Found)
+						this.events.Add(this.CreateItem(Event));
 				}
-			}
 
-			this.RaisePropertyChanged(nameof(this.Events));
+				return Task.CompletedTask;
+			});
 
 			await base.Start();
 		}
 
-		private void ContractOptionsReceived(string TransactionId, IDictionary<CaseInsensitiveString, object>[] Options)
+		private Task ContractOptionsReceived(string TransactionId, IDictionary<CaseInsensitiveString, object>[] Options)
 		{
-			if (this.optionsTransactionId != TransactionId ||
-				this.networkModel.Legal.CurrentContract.ContractId != this.optionsContractId)
+			return MainWindow.CallOnGuiThread(async () =>
 			{
-				return;
-			}
+				ContractModel Contract = this.networkModel.Legal?.CurrentContract;
 
-			MainWindow.UpdateGui(async () => await this.networkModel.Legal.CurrentContract.ShowContractOptions(Options));
+				if (this.optionsTransactionId == TransactionId && Contract is not null && Contract.ContractId == this.optionsContractId)
+					await Contract.ShowContractOptions(Options);
+			});
 		}
 	}
 }

@@ -10,7 +10,7 @@ using LegalLab.Models.Standards;
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -43,6 +43,7 @@ namespace LegalLab.Models.Design
 	{
 		private const string defaultParameterDescription = "Enter parameter description as **Markdown**";
 		private const string defaultParameterLabel = "Enter label as **Markdown**";
+		private const int renderDelay = 250;	// Milliseconds
 
 		private readonly Property<Waher.Content.Duration?> archiveOptional;
 		private readonly Property<Waher.Content.Duration?> archiveRequired;
@@ -93,6 +94,15 @@ namespace LegalLab.Models.Design
 
 		private Contract contract;
 		private string lastLanguage = string.Empty;
+		private Contract textContract = null;       // Contract the text being edited belongs to.
+		private string textLanguage = null;         // Language of the text being edited.
+		private string humanReadableXaml = null;
+		private int renderNr = 0;
+		private int renderedNr = 0;
+		private int validationNr = 0;
+		private bool validationPending = false;
+		private bool valuesChanged = false;
+		private TextBox typing = null;              // Text box a value is being set from, while the user types.
 
 		/// <summary>
 		/// Design model
@@ -132,8 +142,8 @@ namespace LegalLab.Models.Design
 
 			this.Add(this.openAiKey = new PersistedProperty<string>("Design", nameof(this.OpenAiKey), true, string.Empty, this));
 
-			this.machineReadable.OnAction += this.NormalizeMachineReadableXml;
-			this.humanReadableMarkdown.OnAction += this.RenderHumanReadableMarkdown;
+			this.machineReadable.OnAction += this.MachineReadable_Changed;
+			this.humanReadableMarkdown.OnAction += this.HumanReadableMarkdown_Changed;
 
 			this.addRole = new Command(this.ExecuteAddRole);
 			this.addPart = new Command(this.ExecuteAddPart);
@@ -156,8 +166,6 @@ namespace LegalLab.Models.Design
 			this.propose = new Command(this.CanExecuteProposeContract, this.ExecuteProposeContract);
 			this.addLanguage = new Command(this.ExecuteAddLanguage);
 			this.removeLanguage = new Command(this.CanExecuteRemoveLanguage, this.ExecuteRemoveLanguage);
-
-			this.GenerateContract().Wait();
 		}
 
 		private async Task GenerateContract()
@@ -270,13 +278,12 @@ namespace LegalLab.Models.Design
 			this.ContractReferenceParameters = [.. ContractReferenceParameterList];
 			this.AttachmentReferenceParameters = [.. AttachmentReferenceParameterList];
 
-			await this.ValidateParameters();
-
 			(string s, XmlElement E) = Contract.ForMachines.ToPrettyXml();
 
 			this.MachineReadable = s.Replace("\n\t", "\n");
 			this.ForMachines = E;
 
+			this.lastLanguage = string.Empty;   // Texts are not translated when a contract is loaded.
 			this.Languages = Contract.GetLanguages().ToIso639_1();
 			this.Language = Contract.DefaultLanguage;
 
@@ -286,7 +293,18 @@ namespace LegalLab.Models.Design
 				this.Language = "en";
 			}
 
-			this.HumanReadableMarkdown = (await Contract.ToMarkdown(this.Language, MarkdownType.ForEditing))?.Trim() ?? string.Empty;
+			string Language = this.Language;
+			string Markdown = await Task.Run(() => Contract.ToMarkdown(Language, MarkdownType.ForEditing));
+
+			if (this.contract != Contract || this.Language != Language)
+				return;
+
+			this.ShowText(Contract, Language, Markdown?.Trim() ?? string.Empty);
+
+			// Calculated values are shown in the text.
+
+			await this.ValidateParameters();
+			await this.UpdateHumanReadable(0);
 		}
 
 		public static readonly Iso__639_1.Record[] English = new string[] { "en" }.ToIso639_1();
@@ -299,6 +317,7 @@ namespace LegalLab.Models.Design
 		/// <inheritdoc/>
 		public override async Task Start()
 		{
+			await this.GenerateContract();
 			await base.Start();
 
 			MainWindow.currentInstance.DesignTab.DataContext = this;
@@ -398,92 +417,94 @@ namespace LegalLab.Models.Design
 				this.language.Value = Language;
 				this.removeLanguage.RaiseCanExecuteChanged();
 
-				if (this.lastLanguage != Language)
+				string FromLanguage = this.lastLanguage;
+				if (FromLanguage == Language || string.IsNullOrEmpty(Language))
+					return;
+
+				this.lastLanguage = Language;
+
+				foreach (ParameterInfo PI in this.AllParameterInfos)
+					PI.LanguageChanged();
+
+				foreach (RoleInfo RI in this.Roles)
+					RI.LanguageChanged();
+
+				// Changes made to the text just before are kept.
+
+				Contract Contract = this.contract;
+
+				if (this.textContract == Contract && (this.humanReadableMarkdown.Changed || this.renderNr != this.renderedNr))
 				{
-					string FromLanguage = this.lastLanguage;
+					await this.UpdateHumanReadable(0);
 
-					if (string.IsNullOrEmpty(FromLanguage) || string.IsNullOrEmpty(Language))
-					{
-						if (!string.IsNullOrEmpty(Language))
-						{
-							HumanReadableText Text;
-
-							foreach (ParameterInfo PI in this.AllParameterInfos)
-							{
-								Text = PI.Parameter.Descriptions.Find(Language, "en");
-
-								if (Text is null)
-									PI.DescriptionAsMarkdown = string.Empty;
-								else
-									PI.DescriptionAsMarkdown = (await Text.GenerateMarkdown(this.contract, MarkdownType.ForEditing) ?? string.Empty).Trim();
-							}
-
-							foreach (RoleInfo RI in this.Roles)
-							{
-								Text = RI.Role.Descriptions.Find(Language, "en");
-
-								if (Text is null)
-									RI.DescriptionAsMarkdown = string.Empty;
-								else
-									RI.DescriptionAsMarkdown = (await Text.GenerateMarkdown(this.contract, MarkdownType.ForEditing) ?? string.Empty).Trim();
-							}
-
-							Text = this.contract.ForHumans.Find(Language, "en");
-							if (Text is null)
-								this.HumanReadableMarkdown = string.Empty;
-							else
-								this.HumanReadableMarkdown = (await Text.GenerateMarkdown(this.contract, MarkdownType.ForEditing) ?? string.Empty).Trim();
-
-							this.lastLanguage = Language;
-						}
-					}
-					else
-					{
-						this.lastLanguage = Language;
-
-						List<TranslationItem> Items = [];
-
-						foreach (ParameterInfo PI in this.AllParameterInfos)
-							await Add(Items, PI, FromLanguage, Language);
-
-						foreach (RoleInfo RI in this.Roles)
-							await Add(Items, RI, FromLanguage, Language);
-
-						await Add(Items, this, FromLanguage, Language);
-
-						if (Items.Count > 0)
-						{
-							List<string> AllTexts = [];
-
-							foreach (TranslationItem Item in Items)
-								AllTexts.AddRange(Item.Original);
-
-							string[] AllTranslated = await Translator.Translate([.. AllTexts], FromLanguage, Language, this.OpenAiKey);
-
-							await MainWindow.UpdateGui(() =>
-							{
-								int i = 0;
-								int c;
-
-								foreach (TranslationItem Item in Items)
-								{
-									string[] Translated = new string[c = Item.Original.Length];
-
-									Array.Copy(AllTranslated, i, Translated, 0, c);
-									i += c;
-
-									Item.Object.SetTranslatableTexts(Translated, Language);
-								}
-
-								this.removeLanguage.RaiseCanExecuteChanged();
-
-								return Task.CompletedTask;
-							});
-						}
-					}
-
-					this.removeLanguage.RaiseCanExecuteChanged();
+					if (this.contract != Contract || this.Language != Language)
+						return;
 				}
+
+				List<TranslationItem> Items = [];
+				string[] Texts = await this.GetTranslatableTexts(Language);
+				bool NoText = Texts is null &&
+					(string.IsNullOrEmpty(FromLanguage) || await this.GetTranslatableTexts(FromLanguage) is null);
+
+				if (this.contract != Contract || this.Language != Language)
+					return;
+
+				// When a document is imported, its text might already be shown.
+
+				if (this.textContract != Contract || this.textLanguage != Language)
+				{
+					if (Texts is not null)
+						this.SetTranslatableTexts(Texts, Language);
+					else if (NoText)
+						this.ShowText(Contract, Language, string.Empty);
+				}
+
+				if (string.IsNullOrEmpty(FromLanguage))
+					return;
+
+				foreach (ParameterInfo PI in this.AllParameterInfos)
+					await AddIfMissing(Items, PI, FromLanguage, Language);
+
+				foreach (RoleInfo RI in this.Roles)
+					await AddIfMissing(Items, RI, FromLanguage, Language);
+
+				await AddIfMissing(Items, this, FromLanguage, Language);
+
+				if (Items.Count == 0)
+					return;
+
+				List<string> AllTexts = [];
+				string[] AllTranslated;
+
+				foreach (TranslationItem Item in Items)
+					AllTexts.AddRange(Item.Original);
+
+				try
+				{
+					MainWindow.MouseHourglass();
+					AllTranslated = await Translator.Translate([.. AllTexts], FromLanguage, Language, this.OpenAiKey);
+				}
+				finally
+				{
+					MainWindow.MouseDefault();
+				}
+
+				if (this.contract != Contract || this.Language != Language)
+					return;     // The translations belong to texts that are not shown any more.
+
+				int i = 0;
+				int c;
+
+				foreach (TranslationItem Item in Items)
+				{
+					string[] Translated = new string[c = Item.Original.Length];
+					Array.Copy(AllTranslated, i, Translated, 0, c);
+					i += c;
+
+					Item.Object.SetTranslatableTexts(Translated, Language);
+				}
+
+				this.removeLanguage.RaiseCanExecuteChanged();
 			}
 			catch (Exception ex)
 			{
@@ -492,22 +513,19 @@ namespace LegalLab.Models.Design
 			}
 		}
 
-		private static async Task Add(List<TranslationItem> Items, ITranslatable Translatable, string From, string To)
+		private static async Task AddIfMissing(List<TranslationItem> Items, ITranslatable Translatable, string From, string To)
 		{
-			string[] Texts = await Translatable.GetTranslatableTexts(To);
+			if (await Translatable.GetTranslatableTexts(To) is not null)
+				return;
+
+			string[] Texts = await Translatable.GetTranslatableTexts(From);
 			if (Texts is not null)
-				Translatable.SetTranslatableTexts(Texts, To);
-			else
 			{
-				Texts = await Translatable.GetTranslatableTexts(From);
-				if (Texts is not null)
+				Items.Add(new TranslationItem()
 				{
-					Items.Add(new TranslationItem()
-					{
-						Object = Translatable,
-						Original = Texts
-					});
-				}
+					Object = Translatable,
+					Original = Texts
+				});
 			}
 		}
 
@@ -539,7 +557,20 @@ namespace LegalLab.Models.Design
 		public void SetTranslatableTexts(string[] Texts, string Language)
 		{
 			if (Texts.Length > 0)
-				this.HumanReadableMarkdown = Texts[0].Trim();
+				this.ShowText(this.contract, Language, Texts[0].Trim());
+		}
+
+		/// <summary>
+		/// Shows a human-readable text in the editor.
+		/// </summary>
+		/// <param name="Contract">Contract the text belongs to.</param>
+		/// <param name="Language">Language of text.</param>
+		/// <param name="Markdown">Text, as Markdown.</param>
+		private void ShowText(Contract Contract, string Language, string Markdown)
+		{
+			this.textContract = Contract;
+			this.textLanguage = Language;
+			this.HumanReadableMarkdown = Markdown;
 		}
 
 		/// <summary>
@@ -603,25 +634,35 @@ namespace LegalLab.Models.Design
 			set => this.machineReadable.Value = value;
 		}
 
-		private void NormalizeMachineReadableXml(object sender, EventArgs e)
+		private void MachineReadable_Changed(object sender, EventArgs e)
 		{
-			MainWindow.UpdateGui(() =>
+			_ = MainWindow.CallOnGuiThread(this.NormalizeMachineReadableXml);
+		}
+
+		/// <summary>
+		/// Updates the machine-readable part of the contract. Must be called from the main UI thread.
+		/// </summary>
+		private async Task NormalizeMachineReadableXml()
+		{
+			Contract Contract = this.contract;
+			string Xml = this.MachineReadable;
+			XmlElement ForMachines = null;
+
+			try
 			{
-				try
-				{
-					this.contract.ForMachines = this.machineReadable.Value.NormalizeXml();
-					this.ForMachines = this.contract.ForMachines;
-				}
-				catch (Exception ex)
-				{
-					this.contract.ForMachines = null;
-					Log.Exception(ex);
-				}
+				ForMachines = await Task.Run(() => Xml.NormalizeXml());
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 
+			if (Contract == this.contract && Xml == this.MachineReadable)
+			{
+				Contract.ForMachines = ForMachines;
+				this.ForMachines = ForMachines;
 				this.propose.RaiseCanExecuteChanged();
-
-				return Task.CompletedTask;
-			});
+			}
 		}
 
 		/// <summary>
@@ -687,30 +728,100 @@ namespace LegalLab.Models.Design
 			set => this.humanReadable.Value = value;
 		}
 
-		private void RenderHumanReadableMarkdown(object sender, EventArgs e)
+		private void HumanReadableMarkdown_Changed(object sender, EventArgs e)
 		{
-			MainWindow.UpdateGui(async () =>
+			_ = MainWindow.CallOnGuiThread(() => this.UpdateHumanReadable(0));
+		}
+
+		/// <summary>
+		/// Updates the human-readable part of the contract with the text being edited, and shows how it is rendered. Must be
+		/// called from the main UI thread. The text is processed by another thread, as it takes time if it is long.
+		/// </summary>
+		/// <param name="Delay">Milliseconds to wait for more changes, before the text is processed.</param>
+		private async Task UpdateHumanReadable(int Delay)
+		{
+			try
 			{
-				try
+				int Nr = ++this.renderNr;
+
+				if (Delay > 0)
 				{
-					HumanReadableText Text = await this.HumanReadableMarkdown.ToHumanReadableText(this.Language);
-					if (Text is null)
-					{
-						this.contract.ForHumans = this.contract.ForHumans.Remove(this.Language);
-						this.HumanReadable = null;
-					}
-					else
-					{
-						this.contract.ForHumans = this.contract.ForHumans.Append(Text);
-						string Xaml = await Text.GenerateXAML(this.Contract);
-						this.HumanReadable = XamlReader.Parse(Xaml);
-					}
+					await Task.Delay(Delay);
+
+					if (Nr != this.renderNr)
+						return;
 				}
-				catch (Exception ex)
+
+				Contract Contract = this.textContract;
+				string Language = this.textLanguage;
+				string Markdown = this.HumanReadableMarkdown;
+				HumanReadableText Text = null;
+				string Xaml = null;
+
+				await Task.Run(async () =>
 				{
-					Log.Exception(ex);
+					Text = await Markdown.ToHumanReadableText(Language);
+
+					if (Text is not null)
+						Xaml = await Text.GenerateXAML(Contract);
+				});
+
+				if (Nr < this.renderedNr || Contract != this.textContract || Language != this.textLanguage)
+					return;     // Another text is being shown.
+
+				if (Text is null)
+					Contract.ForHumans = Contract.ForHumans.Remove(Language);
+				else
+					Contract.ForHumans = Contract.ForHumans.Append(Text);
+
+				this.renderedNr = Nr;
+
+				if (Xaml != this.humanReadableXaml)
+				{
+					this.HumanReadable = Xaml is null ? null : XamlReader.Parse(Xaml);
+					this.humanReadableXaml = Xaml;
 				}
-			});
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Called when parameters have been changed. Parameters are validated once, when all changes being made have been made.
+		/// When parameters are shown, for instance, all their controls report changes.
+		/// </summary>
+		/// <param name="ValuesChanged">If values have changed. They are shown in the human-readable text.</param>
+		internal void ParametersUpdated(bool ValuesChanged)
+		{
+			this.valuesChanged |= ValuesChanged;
+
+			if (!this.validationPending)
+			{
+				this.validationPending = true;
+				MainWindow.currentInstance.Dispatcher.BeginInvoke(new Action(this.ValidateChanges));
+			}
+		}
+
+		private async void ValidateChanges()
+		{
+			try
+			{
+				bool ValuesChanged = this.valuesChanged;
+
+				this.validationPending = false;
+				this.valuesChanged = false;
+
+				await this.ValidateParameters();
+
+				if (ValuesChanged)
+					await this.UpdateHumanReadable(renderDelay);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		/// <summary>
@@ -718,6 +829,8 @@ namespace LegalLab.Models.Design
 		/// </summary>
 		public async Task ValidateParameters()
 		{
+			int Nr = ++this.validationNr;
+			ParameterInfo[] Parameters = this.AllParameterInfos;
 			Variables Variables = [];
 			bool Ok = true;
 
@@ -730,25 +843,27 @@ namespace LegalLab.Models.Design
 				Variables["NowUtc"] = FirstSignature.Value.ToUniversalTime();
 			}
 
-			foreach (ParameterInfo P in this.AllParameterInfos)
+			foreach (ParameterInfo P in Parameters)
 				P.Parameter.Populate(Variables);
 
-			foreach (ParameterInfo P in this.AllParameterInfos)
+			foreach (ParameterInfo P in Parameters)
 			{
-				if (await P.ValidateParameter(Variables))
+				string Error = null;
+
+				if (!await P.ValidateParameter(Variables) || P.InputError is not null)
 				{
-					P.Control.Background = P.Protection.DefaultBrush();
-					P.Control.ToolTip = await P.Parameter.ToSimpleXAML(this.Language, this.contract);
-				}
-				else
-				{
-					P.Control.Background = Brushes.Salmon;
-					P.Control.ToolTip = await P.Parameter.ToSimpleXAML(this.Language, this.contract, P.ErrorText);
+					Error = P.GetErrorMessage();
 					Ok = false;
 				}
+
+				// Referenced contracts may have to be loaded. If values have changed since, the result of a later validation is shown.
+
+				if (Nr == this.validationNr)
+					P.ShowStatus(Error);
 			}
 
-			this.ParametersOk = Ok;
+			if (Nr == this.validationNr)
+				this.ParametersOk = Ok;
 		}
 
 		/// <summary>
@@ -1065,32 +1180,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(NumericalParameter NP)
 		{
-			TextBox ValueControl = new();
-			Binding Binding = new("Value")
-			{
-				Converter = new MoneyToString()
-			};
-			ValueControl.SetBinding(TextBox.TextProperty, Binding);
-			ValueControl.SetBinding(TextBox.TextProperty, "Value");
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			Binding = new("Value")
-			{
-				Converter = new MoneyToString()
-			};
-			MinControl.SetBinding(TextBox.TextProperty, Binding);
-			MinControl.SetBinding(TextBox.TextProperty, "Min");
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			Binding = new Binding("Value")
-			{
-				Converter = new MoneyToString()
-			};
-			MaxControl.SetBinding(TextBox.TextProperty, Binding);
-			MaxControl.SetBinding(TextBox.TextProperty, "Max");
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", null, this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", null, this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", null, this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -1150,17 +1242,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(StringParameter SP)
 		{
-			TextBox ValueControl = new();
-			ValueControl.SetBinding(TextBox.TextProperty, "Value");
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			MinControl.SetBinding(TextBox.TextProperty, "Min");
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			MaxControl.SetBinding(TextBox.TextProperty, "Max");
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", null, this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", null, this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", null, this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -1172,17 +1256,9 @@ namespace LegalLab.Models.Design
 			MaxIncludedControl.Checked += this.Parameter_MaxIncludedCheckedChanged;
 			MaxIncludedControl.Unchecked += this.Parameter_MaxIncludedCheckedChanged;
 
-			TextBox MinLengthControl = new();
-			MinLengthControl.SetBinding(TextBox.TextProperty, "MinLength");
-			MinLengthControl.TextChanged += this.Parameter_MinLengthTextChanged;
-
-			TextBox MaxLengthControl = new();
-			MaxLengthControl.SetBinding(TextBox.TextProperty, "MaxLength");
-			MaxLengthControl.TextChanged += this.Parameter_MaxLengthTextChanged;
-
-			TextBox RegExControl = new();
-			RegExControl.SetBinding(TextBox.TextProperty, "RegEx");
-			RegExControl.TextChanged += this.Parameter_RegExTextChanged;
+			TextBox MinLengthControl = this.CreateTextBox("MinLength", null, this.Parameter_MinLengthTextChanged);
+			TextBox MaxLengthControl = this.CreateTextBox("MaxLength", null, this.Parameter_MaxLengthTextChanged);
+			TextBox RegExControl = this.CreateTextBox("RegEx", null, this.Parameter_RegExTextChanged);
 
 			ParameterInfo ParameterInfo = new StringParameterInfo(this.contract, SP, ValueControl, MinControl, MinIncludedControl,
 				MaxControl, MaxIncludedControl, MinLengthControl, MaxLengthControl, RegExControl, this, this.parameters);
@@ -1192,170 +1268,145 @@ namespace LegalLab.Models.Design
 			MaxControl.Tag = ParameterInfo;
 			MinIncludedControl.Tag = ParameterInfo;
 			MaxIncludedControl.Tag = ParameterInfo;
+			MinLengthControl.Tag = ParameterInfo;
+			MaxLengthControl.Tag = ParameterInfo;
+			RegExControl.Tag = ParameterInfo;
 
 			return ParameterInfo;
 		}
 
-		private async void Parameter_TextChanged(object sender, RoutedEventArgs e)
+		/// <summary>
+		/// Creates a text box for a value of a parameter. The value is set while the user types.
+		/// </summary>
+		/// <param name="PropertyName">Name of the property containing the value.</param>
+		/// <param name="Converter">Converts values to and from text. Can be null, if no special conversion is needed.</param>
+		/// <param name="TextChanged">Event handler that sets the value.</param>
+		private TextBox CreateTextBox(string PropertyName, IValueConverter Converter, TextChangedEventHandler TextChanged)
 		{
-			try
+			TextBox TextBox = new();
+
+			TextBox.SetBinding(TextBox.TextProperty, new Binding(PropertyName)
 			{
-				if (sender is not TextBox TextBox || TextBox.Tag is not ParameterInfo ParameterInfo)
-					return;
+				Converter = new TypedTextConverter(this, TextBox, Converter)
+			});
 
-				try
-				{
-					ParameterInfo.SetValue(TextBox.Text);
+			TextBox.TextChanged += TextChanged;
 
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
-					await this.ValidateParameters();
-				}
-				catch (Exception)
-				{
-					TextBox.Background = Brushes.Salmon;
-				}
+			return TextBox;
+		}
 
-				this.RenderHumanReadableMarkdown(this, EventArgs.Empty);
+		/// <summary>
+		/// Shows values in a text box. The text is not replaced by the formatted value while the user types, as the rest of the text
+		/// would be entered in the wrong place.
+		/// </summary>
+		/// <param name="Model">Design model</param>
+		/// <param name="TextBox">Text box showing the value.</param>
+		/// <param name="Converter">Converts values to and from text. Can be null, if no special conversion is needed.</param>
+		private class TypedTextConverter(DesignModel Model, TextBox TextBox, IValueConverter Converter) : IValueConverter
+		{
+			private readonly DesignModel model = Model;
+			private readonly TextBox textBox = TextBox;
+			private readonly IValueConverter converter = Converter;
+
+			public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+			{
+				if (this.model.typing == this.textBox)
+					return Binding.DoNothing;
+				else if (this.converter is null)
+					return value;
+				else
+					return this.converter.Convert(value, targetType, parameter, culture);
 			}
-			catch (Exception ex)
+
+			public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
 			{
-				Log.Exception(ex);
+				if (this.converter is null)
+					return value;
+				else
+					return this.converter.ConvertBack(value, targetType, parameter, culture);
 			}
 		}
 
-		private async void Parameter_MinTextChanged(object sender, RoutedEventArgs e)
+		private void Parameter_TextChanged(object sender, RoutedEventArgs e)
 		{
+			if (sender is not TextBox TextBox || TextBox.Tag is not ParameterInfo ParameterInfo)
+				return;
+
+			this.typing = TextBox;
 			try
 			{
-				if (sender is not TextBox TextBox || TextBox.Tag is not RangedParameterInfo ParameterInfo)
-					return;
-
-				try
-				{
-					ParameterInfo.SetMin(TextBox.Text);
-
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
-					await this.ValidateParameters();
-				}
-				catch (Exception)
-				{
-					TextBox.Background = Brushes.Salmon;
-				}
+				ParameterInfo.SetValue(TextBox.Text);
+				ParameterInfo.InputError = null;
 			}
 			catch (Exception ex)
 			{
-				Log.Exception(ex);
+				// The parameter is not valid until the text can be used as value, even if other parameters are changed.
+
+				ParameterInfo.InputError = ex.Message;
 			}
+			finally
+			{
+				this.typing = null;
+			}
+
+			this.ParametersUpdated(true);
 		}
 
-		private async void Parameter_MaxTextChanged(object sender, RoutedEventArgs e)
+		private void Parameter_MinTextChanged(object sender, RoutedEventArgs e)
 		{
-			try
-			{
-				if (sender is not TextBox TextBox || TextBox.Tag is not RangedParameterInfo ParameterInfo)
-					return;
-
-				try
-				{
-					ParameterInfo.SetMax(TextBox.Text);
-
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
-					await this.ValidateParameters();
-				}
-				catch (Exception)
-				{
-					TextBox.Background = Brushes.Salmon;
-				}
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			this.SetLimit<RangedParameterInfo>(sender, (ParameterInfo, Text) => ParameterInfo.SetMin(Text));
 		}
 
-		private async void Parameter_MinLengthTextChanged(object sender, RoutedEventArgs e)
+		private void Parameter_MaxTextChanged(object sender, RoutedEventArgs e)
 		{
-			try
-			{
-				if (sender is not TextBox TextBox || TextBox.Tag is not StringParameterInfo ParameterInfo)
-					return;
-
-				try
-				{
-					string Value = TextBox.Text;
-
-					if (string.IsNullOrEmpty(Value))
-						ParameterInfo.MinLength = null;
-					else
-						ParameterInfo.MinLength = int.Parse(Value);
-
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
-					await this.ValidateParameters();
-				}
-				catch (Exception)
-				{
-					TextBox.Background = Brushes.Salmon;
-				}
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			this.SetLimit<RangedParameterInfo>(sender, (ParameterInfo, Text) => ParameterInfo.SetMax(Text));
 		}
 
-		private async void Parameter_MaxLengthTextChanged(object sender, RoutedEventArgs e)
+		private void Parameter_MinLengthTextChanged(object sender, RoutedEventArgs e)
 		{
-			try
-			{
-				if (sender is not TextBox TextBox || TextBox.Tag is not StringParameterInfo ParameterInfo)
-					return;
-
-				try
-				{
-					string Value = TextBox.Text;
-
-					if (string.IsNullOrEmpty(Value))
-						ParameterInfo.MinLength = null;
-					else
-						ParameterInfo.MinLength = int.Parse(Value);
-
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
-					await this.ValidateParameters();
-				}
-				catch (Exception)
-				{
-					TextBox.Background = Brushes.Salmon;
-				}
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			this.SetLimit<StringParameterInfo>(sender, (ParameterInfo, Text) =>
+				ParameterInfo.MinLength = string.IsNullOrEmpty(Text) ? null : int.Parse(Text));
 		}
 
-		private async void Parameter_RegExTextChanged(object sender, RoutedEventArgs e)
+		private void Parameter_MaxLengthTextChanged(object sender, RoutedEventArgs e)
 		{
+			this.SetLimit<StringParameterInfo>(sender, (ParameterInfo, Text) =>
+				ParameterInfo.MaxLength = string.IsNullOrEmpty(Text) ? null : int.Parse(Text));
+		}
+
+		private void Parameter_RegExTextChanged(object sender, RoutedEventArgs e)
+		{
+			this.SetLimit<StringParameterInfo>(sender, (ParameterInfo, Text) => ParameterInfo.RegEx = Text);
+		}
+
+		/// <summary>
+		/// Sets a limit of a parameter to the text entered by the user.
+		/// </summary>
+		/// <typeparam name="T">Type of parameter</typeparam>
+		/// <param name="Sender">Control the text has been entered in.</param>
+		/// <param name="Set">Method that sets the limit. It throws an exception if the text cannot be used.</param>
+		private void SetLimit<T>(object Sender, Action<T, string> Set)
+			where T : ParameterInfo
+		{
+			if (Sender is not TextBox TextBox || TextBox.Tag is not T ParameterInfo)
+				return;
+
+			this.typing = TextBox;
 			try
 			{
-				if (sender is not TextBox TextBox || TextBox.Tag is not StringParameterInfo ParameterInfo)
-					return;
-
-				try
-				{
-					ParameterInfo.RegEx = TextBox.Text;
-
-					TextBox.Background = ParameterInfo.Protection.DefaultBrush();
-					await this.ValidateParameters();
-				}
-				catch (Exception)
-				{
-					TextBox.Background = Brushes.Salmon;
-				}
+				Set(ParameterInfo, TextBox.Text);
+				TextBox.Background = ParameterInfo.Protection.DefaultBrush();
 			}
-			catch (Exception ex)
+			catch (Exception)
 			{
-				Log.Exception(ex);
+				TextBox.Background = Brushes.Salmon;
 			}
+			finally
+			{
+				this.typing = null;
+			}
+
+			this.ParametersUpdated(false);
 		}
 
 		/// <summary>
@@ -1404,56 +1455,31 @@ namespace LegalLab.Models.Design
 			return ParameterInfo;
 		}
 
-		private async void Parameter_CheckedChanged(object sender, RoutedEventArgs e)
+		private void Parameter_CheckedChanged(object sender, RoutedEventArgs e)
 		{
-			try
-			{
-				if (sender is not CheckBox CheckBox || CheckBox.Tag is not ParameterInfo ParameterInfo)
-					return;
+			if (sender is not CheckBox CheckBox || CheckBox.Tag is not ParameterInfo ParameterInfo)
+				return;
 
-				ParameterInfo.Value = CheckBox.IsChecked;
-
-				await this.ValidateParameters();
-				this.RenderHumanReadableMarkdown(this, EventArgs.Empty);
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			ParameterInfo.Value = CheckBox.IsChecked;
+			this.ParametersUpdated(true);
 		}
 
-		private async void Parameter_MinIncludedCheckedChanged(object sender, RoutedEventArgs e)
+		private void Parameter_MinIncludedCheckedChanged(object sender, RoutedEventArgs e)
 		{
-			try
-			{
-				if (sender is not CheckBox CheckBox || CheckBox.Tag is not RangedParameterInfo ParameterInfo)
-					return;
+			if (sender is not CheckBox CheckBox || CheckBox.Tag is not RangedParameterInfo ParameterInfo)
+				return;
 
-				ParameterInfo.MinIncluded = CheckBox.IsChecked ?? false;
-
-				await this.ValidateParameters();
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			ParameterInfo.MinIncluded = CheckBox.IsChecked ?? false;
+			this.ParametersUpdated(false);
 		}
 
-		private async void Parameter_MaxIncludedCheckedChanged(object sender, RoutedEventArgs e)
+		private void Parameter_MaxIncludedCheckedChanged(object sender, RoutedEventArgs e)
 		{
-			try
-			{
-				if (sender is not CheckBox CheckBox || CheckBox.Tag is not RangedParameterInfo ParameterInfo)
-					return;
+			if (sender is not CheckBox CheckBox || CheckBox.Tag is not RangedParameterInfo ParameterInfo)
+				return;
 
-				ParameterInfo.MaxIncluded = CheckBox.IsChecked ?? false;
-
-				await this.ValidateParameters();
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			ParameterInfo.MaxIncluded = CheckBox.IsChecked ?? false;
+			this.ParametersUpdated(false);
 		}
 
 		/// <summary>
@@ -1490,29 +1516,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(DateParameter DP)
 		{
-			TextBox ValueControl = new();
-			Binding Binding = new("Value")
-			{
-				Converter = new DateToXmlString()
-			};
-			ValueControl.SetBinding(TextBox.TextProperty, Binding);
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			Binding = new("Min")
-			{
-				Converter = new DateToXmlString()
-			};
-			MinControl.SetBinding(TextBox.TextProperty, Binding);
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			Binding = new Binding("Max")
-			{
-				Converter = new DateToXmlString()
-			};
-			MaxControl.SetBinding(TextBox.TextProperty, Binding);
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", new DateToXmlString(), this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", new DateToXmlString(), this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", new DateToXmlString(), this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -1564,29 +1570,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(DateTimeParameter DP)
 		{
-			TextBox ValueControl = new();
-			Binding Binding = new("Value")
-			{
-				Converter = new DateTimeToXmlString()
-			};
-			ValueControl.SetBinding(TextBox.TextProperty, Binding);
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			Binding = new Binding("Min")
-			{
-				Converter = new DateTimeToXmlString()
-			};
-			MinControl.SetBinding(TextBox.TextProperty, Binding);
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			Binding = new Binding("Max")
-			{
-				Converter = new DateTimeToXmlString()
-			};
-			MaxControl.SetBinding(TextBox.TextProperty, Binding);
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", new DateTimeToXmlString(), this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", new DateTimeToXmlString(), this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", new DateTimeToXmlString(), this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -1643,29 +1629,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(TimeParameter DP)
 		{
-			TextBox ValueControl = new();
-			Binding Binding = new("Value")
-			{
-				Converter = new TimeToXmlString()
-			};
-			ValueControl.SetBinding(TextBox.TextProperty, Binding);
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			Binding = new Binding("Min")
-			{
-				Converter = new TimeToXmlString()
-			};
-			MinControl.SetBinding(TextBox.TextProperty, Binding);
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			Binding = new("Max")
-			{
-				Converter = new TimeToXmlString()
-			};
-			MaxControl.SetBinding(TextBox.TextProperty, Binding);
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", new TimeToXmlString(), this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", new TimeToXmlString(), this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", new TimeToXmlString(), this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -1717,29 +1683,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(DurationParameter DP)
 		{
-			TextBox ValueControl = new();
-			Binding Binding = new("Value")
-			{
-				Converter = new DurationToXmlString()
-			};
-			ValueControl.SetBinding(TextBox.TextProperty, Binding);
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			Binding = new Binding("Min")
-			{
-				Converter = new DurationToXmlString()
-			};
-			MinControl.SetBinding(TextBox.TextProperty, Binding);
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			Binding = new Binding("Max")
-			{
-				Converter = new DurationToXmlString()
-			};
-			MaxControl.SetBinding(TextBox.TextProperty, Binding);
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", new DurationToXmlString(), this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", new DurationToXmlString(), this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", new DurationToXmlString(), this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -1855,9 +1801,7 @@ namespace LegalLab.Models.Design
 
 		private ContractReferenceParameterInfo GetParameterInfo(ContractReferenceParameter CRP)
 		{
-			TextBox ValueControl = new();
-			ValueControl.SetBinding(TextBox.TextProperty, "ContractId");
-			ValueControl.TextChanged += this.Parameter_TextChanged;
+			TextBox ValueControl = this.CreateTextBox("ContractId", null, this.Parameter_TextChanged);
 
 			ContractReferenceParameterInfo ParameterInfo = new(this.contract, CRP, ValueControl, this, this.contractReferenceParameters);
 			ValueControl.Tag = ParameterInfo;
@@ -1957,29 +1901,9 @@ namespace LegalLab.Models.Design
 
 		private ParameterInfo GetParameterInfo(GeoParameter GP)
 		{
-			TextBox ValueControl = new();
-			Binding Binding = new("Value")
-			{
-				Converter = new GeoPositionToGpsString()
-			};
-			ValueControl.SetBinding(TextBox.TextProperty, Binding);
-			ValueControl.TextChanged += this.Parameter_TextChanged;
-
-			TextBox MinControl = new();
-			Binding = new Binding("Min")
-			{
-				Converter = new GeoPositionToGpsString()
-			};
-			MinControl.SetBinding(TextBox.TextProperty, Binding);
-			MinControl.TextChanged += this.Parameter_MinTextChanged;
-
-			TextBox MaxControl = new();
-			Binding = new("Max")
-			{
-				Converter = new GeoPositionToGpsString()
-			};
-			MaxControl.SetBinding(TextBox.TextProperty, Binding);
-			MaxControl.TextChanged += this.Parameter_MaxTextChanged;
+			TextBox ValueControl = this.CreateTextBox("Value", new GeoPositionToGpsString(), this.Parameter_TextChanged);
+			TextBox MinControl = this.CreateTextBox("Min", new GeoPositionToGpsString(), this.Parameter_MinTextChanged);
+			TextBox MaxControl = this.CreateTextBox("Max", new GeoPositionToGpsString(), this.Parameter_MaxTextChanged);
 
 			CheckBox MinIncludedControl = new();
 			MinIncludedControl.SetBinding(ToggleButton.IsCheckedProperty, "MinIncluded");
@@ -2144,20 +2068,14 @@ namespace LegalLab.Models.Design
 		{
 			try
 			{
-				if (QueryUser &&
-					MessageBox.Show("Are you sure you want clear the form and lose all data that has not been saved?", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (QueryUser && !await MainWindow.Confirm("Are you sure you want clear the form and lose all data that has not been saved?"))
 					return;
-				}
 
 				this.Visibility = ContractVisibility.Public;
 				this.PartsMode = ContractParts.TemplateOnly;
 				this.ArchiveOptional = Waher.Content.Duration.Zero;
 				this.ArchiveRequired = Waher.Content.Duration.Zero;
 				this.Duration = Waher.Content.Duration.Zero;
-				this.Language = "en";
-				this.Languages = [];
 				this.SignBefore = null;
 				this.SignAfter = null;
 				this.Roles = [];
@@ -2169,10 +2087,8 @@ namespace LegalLab.Models.Design
 				this.MachineReadable = string.Empty;
 				this.ForMachines = null;
 				this.ContractId = string.Empty;
-				this.HumanReadableMarkdown = string.Empty;
-				this.HumanReadable = null;
 
-				await this.GenerateContract();
+				await this.GenerateContract();	// Also resets languages and texts.
 			}
 			catch (Exception ex)
 			{
@@ -2204,15 +2120,23 @@ namespace LegalLab.Models.Design
 				if (!Result.HasValue || !Result.Value)
 					return;
 
-				XmlDocument Doc = new()
+				MainWindow.MouseHourglass();
+
+				string FileName = Dialog.FileName;
+				ContractsClient Client = this.Network?.Legal?.Contracts;
+				ParsedContract Parsed = await Task.Run(() =>
 				{
-					PreserveWhitespace = true
-				};
+					XmlDocument Doc = new()
+					{
+						PreserveWhitespace = true
+					};
 
-				Doc.Load(Dialog.FileName);
+					Doc.Load(FileName);
 
-				ParsedContract Parsed = await Waher.Networking.XMPP.Contracts.Contract.Parse(Doc, this.Network.Legal.Contracts);
-				Contract Contract = Parsed.Contract
+					return Waher.Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+				});
+
+				Contract Contract = Parsed?.Contract
 					?? throw new InvalidOperationException("Not a valid Smart Contract file.");
 
 				if (!Contract.CanActAsTemplate)
@@ -2224,6 +2148,19 @@ namespace LegalLab.Models.Design
 			{
 				MainWindow.ErrorBox(ex.Message);
 			}
+			finally
+			{
+				MainWindow.MouseDefault();
+			}
+		}
+
+		/// <summary>
+		/// Includes texts in the contract, that have been edited just before.
+		/// </summary>
+		private async Task UpdateContract()
+		{
+			await this.NormalizeMachineReadableXml();
+			await this.UpdateHumanReadable(0);
 		}
 
 		/// <summary>
@@ -2231,7 +2168,7 @@ namespace LegalLab.Models.Design
 		/// </summary>
 		public ICommand SaveCommand => this.save;
 
-		private Task ExecuteSaveContract()
+		private async Task ExecuteSaveContract()
 		{
 			try
 			{
@@ -2249,19 +2186,19 @@ namespace LegalLab.Models.Design
 
 				bool? Result = Dialog.ShowDialog(MainWindow.currentInstance);
 				if (!Result.HasValue || !Result.Value)
-					return Task.CompletedTask;
+					return;
+
+				await this.UpdateContract();
 
 				string Xml = this.contract.ToXml();
-				(string Pretty, XmlElement Parsed) = Xml.ToPrettyXml();
+				(string Pretty, _) = Xml.ToPrettyXml();
 
-				File.WriteAllText(Dialog.FileName, Pretty);
+				await File.WriteAllTextAsync(Dialog.FileName, Pretty);
 			}
 			catch (Exception ex)
 			{
 				MainWindow.ErrorBox(ex.Message);
 			}
-
-			return Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -2288,19 +2225,24 @@ namespace LegalLab.Models.Design
 				if (!Result.HasValue || !Result.Value)
 					return;
 
-				string Markdown;
-				string TempFileName = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString().Replace("-", string.Empty)) + ".docx";
-				string Language;
+				MainWindow.MouseHourglass();
 
-				try
+				string FileName = Dialog.FileName;
+				string Language = null;
+				string Markdown = await Task.Run(() =>
 				{
-					File.Copy(Dialog.FileName, TempFileName, true);
-					Markdown = WordUtilities.ExtractAsMarkdown(TempFileName, out Language);
-				}
-				finally
-				{
-					File.Delete(TempFileName);
-				}
+					string TempFileName = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString().Replace("-", string.Empty)) + ".docx";
+
+					try
+					{
+						File.Copy(FileName, TempFileName, true);
+						return WordUtilities.ExtractAsMarkdown(TempFileName, out Language);
+					}
+					finally
+					{
+						File.Delete(TempFileName);
+					}
+				});
 
 				await this.ExecuteNewContract(false);
 
@@ -2398,7 +2340,9 @@ namespace LegalLab.Models.Design
 					this.Language = Language;
 				}
 
-				HumanReadableText Text = await Markdown.ToHumanReadableText(Language);
+				HumanReadableText Text = await Markdown.ToHumanReadableText(Language)
+					?? throw new InvalidOperationException("The document does not contain any text.");
+
 				Markdown = await Text.GenerateMarkdown(this.Contract);
 
 				StringBuilder sb = new();
@@ -2429,15 +2373,20 @@ namespace LegalLab.Models.Design
 					}
 				}
 
-				this.HumanReadableMarkdown = Markdown;
+				this.ShowText(this.contract, Language, Markdown);
 				this.MachineReadable = "<Nop xmlns=\"https://paiwise.tagroot.io/Schema/PaymentInstructions.xsd\" />";
-				this.ContractId = Path.GetFileName(Path.ChangeExtension(Dialog.FileName, string.Empty));
+				this.ContractId = Path.GetFileNameWithoutExtension(FileName);
 
 				await this.ValidateParameters();
+				await this.UpdateContract();
 			}
 			catch (Exception ex)
 			{
 				MainWindow.ErrorBox(ex.Message);
+			}
+			finally
+			{
+				MainWindow.MouseDefault();
 			}
 		}
 
@@ -2459,7 +2408,11 @@ namespace LegalLab.Models.Design
 
 		private Task ExecuteAddLanguage()
 		{
-			AddLanguageDialog Dialog = new();
+			AddLanguageDialog Dialog = new()
+			{
+				Owner = MainWindow.DialogOwner,
+				WindowStartupLocation = WindowStartupLocation.CenterOwner
+			};
 			AddLanguageModel Model = new(Dialog);
 
 			bool? Result = Dialog.ShowDialog();
@@ -2486,15 +2439,12 @@ namespace LegalLab.Models.Design
 			return !string.IsNullOrEmpty(this.Language) && this.Languages.Length >= 2;
 		}
 
-		private Task ExecuteRemoveLanguage()
+		private async Task ExecuteRemoveLanguage()
 		{
 			string Language = this.Language;
 
-			if (MessageBox.Show("Are you sure you want to remove language " + Language + " from the contract?", "Confirm",
-				MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-			{
-				return Task.CompletedTask;
-			}
+			if (!await MainWindow.Confirm("Are you sure you want to remove language " + Language + " from the contract?"))
+				return;
 
 			foreach (ParameterInfo PI in this.AllParameterInfos)
 				PI.Parameter.Descriptions = PI.Parameter.Descriptions.Remove(Language);
@@ -2504,10 +2454,13 @@ namespace LegalLab.Models.Design
 
 			this.contract.ForHumans = this.contract.ForHumans.Remove(Language);
 
+			// The texts removed are neither stored again, nor translated.
+
+			this.textContract = null;
+			this.lastLanguage = string.Empty;
+
 			this.Languages = this.Languages.ToCodes().Remove(Language).ToIso639_1();
 			this.Language = this.contract.DefaultLanguage;
-
-			return Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -2545,13 +2498,12 @@ namespace LegalLab.Models.Design
 			{
 				LegalModel LegalModel = this.Network.Legal;
 
-				if (MessageBox.Show("Are you sure you want to propose the designed template to " + LegalModel.Contracts.ComponentAddress + "?", "Confirm",
-					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-				{
+				if (!await MainWindow.Confirm("Are you sure you want to propose the designed template to " + LegalModel.Contracts.ComponentAddress + "?"))
 					return;
-				}
 
 				MainWindow.MouseHourglass();
+
+				await this.UpdateContract();
 
 				Contract Contract = await LegalModel.Contracts.CreateContractAsync(this.contract.ForMachines, this.contract.ForHumans, this.contract.Roles,
 					this.contract.Parts, this.contract.Parameters, this.contract.Visibility, this.contract.PartsMode, this.contract.Duration,
@@ -2571,13 +2523,7 @@ namespace LegalLab.Models.Design
 				Url.Append("/Contract.md?ID=");
 				Url.Append(Contract.ContractId);
 
-				ProcessStartInfo Info = new()
-				{
-					FileName = Url.ToString(),
-					UseShellExecute = true
-				};
-
-				Process.Start(Info);
+				MainWindow.OpenUrl(Url.ToString());
 			}
 			catch (Exception ex)
 			{

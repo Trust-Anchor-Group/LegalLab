@@ -18,8 +18,6 @@ namespace LegalLab.Models.Legal.Items
 		private readonly DesignModel designModel;
 		private readonly Contract contract;
 		private readonly Property<string> name;
-		private readonly Property<object> description;
-		private readonly Property<string> descriptionAsMarkdown;
 		private readonly Property<int> minCount;
 		private readonly Property<int> maxCount;
 		private readonly Property<bool> canRevoke;
@@ -29,6 +27,8 @@ namespace LegalLab.Models.Legal.Items
 		private readonly Command removeRole;
 
 		private readonly Role role;
+		private object description = null;
+		private string descriptionAsMarkdown = null;
 
 		/// <summary>
 		/// Contains information about a role
@@ -68,13 +68,9 @@ namespace LegalLab.Models.Legal.Items
 			this.contract = Contract;
 			this.role = Role;
 
-			string Language = this.designModel?.Language ?? this.contractModel?.Language ?? Contract.DefaultLanguage;
-
 			this.name = new Property<string>(nameof(this.Name), Role.Name, this);
-			this.description = new Property<object>(nameof(this.Description), Role.ToSimpleXAML(Language, this.contract).Result, this);
-			this.descriptionAsMarkdown = new Property<string>(nameof(this.DescriptionAsMarkdown), Role.ToMarkdown(Language, this.contract, MarkdownType.ForEditing).Result.Trim(), this);
-			this.minCount = new Property<int>(nameof(this.MaxCount), Role.MinCount, this);
-			this.maxCount = new Property<int>(nameof(this.MinCount), Role.MaxCount, this);
+			this.minCount = new Property<int>(nameof(this.MinCount), Role.MinCount, this);
+			this.maxCount = new Property<int>(nameof(this.MaxCount), Role.MaxCount, this);
 			this.canRevoke = new Property<bool>(nameof(this.CanRevoke), Role.CanRevoke, this);
 
 			this.signAsRole = new Command(this.CanExecuteSignAsRole, this.ExecuteSignAsRole);
@@ -100,12 +96,30 @@ namespace LegalLab.Models.Legal.Items
 			}
 		}
 
+		private string Language => this.designModel?.Language ?? this.contractModel?.Language ?? this.contract.DefaultLanguage;
+
 		/// <summary>
-		/// Description (formatted) of the role.
+		/// Description (formatted) of the role. It is rendered when it is shown.
 		/// </summary>
 		public object Description
 		{
-			get => this.description.Value;
+			get
+			{
+				string Language = this.Language;
+				return this.description ??= XamlExtensions.RenderSimple(() => this.role.ToXAML(Language, this.contract));
+			}
+		}
+
+		/// <summary>
+		/// Shows texts in the current language.
+		/// </summary>
+		internal void LanguageChanged()
+		{
+			this.description = null;
+			this.descriptionAsMarkdown = null;
+
+			this.RaisePropertyChanged(nameof(this.DescriptionAsMarkdown));
+			this.RaisePropertyChanged(nameof(this.Description));
 		}
 
 		/// <summary>
@@ -113,19 +127,27 @@ namespace LegalLab.Models.Legal.Items
 		/// </summary>
 		public string DescriptionAsMarkdown
 		{
-			get => this.descriptionAsMarkdown.Value;
+			get
+			{
+				string Language = this.Language;
+				return this.descriptionAsMarkdown ??= Task.Run(() => this.role.ToMarkdown(Language, this.contract, MarkdownType.ForEditing)).Result?.Trim() ?? string.Empty;
+			}
+
 			set
 			{
-				string Language = this.designModel?.Language ?? this.contractModel?.Language ?? this.contract.DefaultLanguage;
-				HumanReadableText Text = value.ToHumanReadableText(Language).Result;
+				string Language = this.Language;
+				HumanReadableText Text = Task.Run(() => value.ToHumanReadableText(Language)).Result;
 
 				if (Text is null)
 					this.role.Descriptions = this.role.Descriptions.Remove(Language);
 				else
 					this.role.Descriptions = this.role.Descriptions.Append(Text);
 
-				this.descriptionAsMarkdown.Value = value;
-				this.description.Value = value.ToSimpleXAML(this.contract, Language).Result;
+				this.descriptionAsMarkdown = value;
+				this.description = null;
+
+				this.RaisePropertyChanged(nameof(this.DescriptionAsMarkdown));
+				this.RaisePropertyChanged(nameof(this.Description));
 			}
 		}
 
@@ -173,7 +195,8 @@ namespace LegalLab.Models.Legal.Items
 		{
 			base.RaisePropertyChanged(PropertyName);
 
-			this.designModel?.RaisePropertyChanged(nameof(this.designModel.Roles));
+			if (PropertyName == nameof(this.Name))	// Available role names have changed.
+				this.designModel?.RaisePropertyChanged(nameof(this.designModel.Roles));
 		}
 
 		internal void CanBeSignedChanged()
@@ -193,7 +216,7 @@ namespace LegalLab.Models.Legal.Items
 		/// <returns>If command can be executed.</returns>
 		public bool CanExecuteSignAsRole()
 		{
-			return this.contractModel?.CanBeSigned ?? false;
+			return this.contractModel is not null && this.contractModel.CanBeSigned && this.contractModel.IsConnected;
 		}
 
 		/// <summary>
@@ -223,7 +246,7 @@ namespace LegalLab.Models.Legal.Items
 		/// <returns>If command can be executed.</returns>
 		public bool CanExecuteProposeForRole()
 		{
-			return this.contractModel?.CanBeSigned ?? false;
+			return this.contractModel is not null && this.contractModel.CanBeSigned && this.contractModel.IsConnected;
 		}
 
 		/// <summary>

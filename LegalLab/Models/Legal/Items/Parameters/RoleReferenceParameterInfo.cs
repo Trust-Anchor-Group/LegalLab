@@ -1,5 +1,6 @@
 ﻿using LegalLab.Models.Design;
 using System;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using Waher.Networking.XMPP.Contracts;
@@ -37,8 +38,10 @@ namespace LegalLab.Models.Legal.Items.Parameters
 			this.index = new Property<int>(nameof(this.Index), Parameter.Index, this);
 			this.required = new Property<bool>(nameof(this.Required), Parameter.Required, this);
 
+			// The design model outlives the parameters of the contracts it shows.
+
 			if (this.designModel is not null)
-				this.designModel.PropertyChanged += this.DesignModel_PropertyChanged;
+				PropertyChangedEventManager.AddHandler(this.designModel, this.DesignModel_PropertyChanged, nameof(DesignModel.Roles));
 		}
 
 		/// <summary>
@@ -108,10 +111,9 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		/// </summary>
 		public string[] Roles => this.designModel.RoleNames;
 
-		private void DesignModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+		private void DesignModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName == nameof(this.Roles))
-				this.RaisePropertyChanged(nameof(this.Roles));
+			this.RaisePropertyChanged(nameof(this.Roles));
 		}
 
 		/// <inheritdoc/>

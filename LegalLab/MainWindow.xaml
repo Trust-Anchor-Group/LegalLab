@@ -4,7 +4,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:tabs="clr-namespace:LegalLab.Tabs"
         mc:Ignorable="d" WindowStartupLocation="CenterScreen"
-        x:Class="LegalLab.MainWindow" Title="TAG Legal Lab" Height="450" Width="800" Background="#FFE5E5E5">
+        x:Class="LegalLab.MainWindow" Title="TAG Legal Lab" Height="450" Width="800" Background="#FFE5E5E5"
+        Hyperlink.RequestNavigate="Hyperlink_RequestNavigate">
     <DockPanel LastChildFill="True">
         <StatusBar Name="StatusBar" DockPanel.Dock="Bottom">
             <StatusBarItem Name="XmppState" Content="{Binding State}"/>

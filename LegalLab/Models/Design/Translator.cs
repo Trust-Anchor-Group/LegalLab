@@ -39,6 +39,9 @@ namespace LegalLab.Models.Design
 		/// <returns>Translated strings.</returns>
 		public static async Task<string[]> Translate(string[] Texts, string From, string To, string Key)
 		{
+			if (string.IsNullOrEmpty(Key))
+				return Texts;   // Without a key, texts are not sent. They are translated by the user.
+
 			int i, c = Texts.Length;
 			string[] Response = new string[c];
 

@@ -3,10 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:conv="clr-namespace:LegalLab.Converters"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
-    <ListView Name="EventListView" HorizontalAlignment="Left" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Visible">
+    <ListView Name="EventListView" HorizontalAlignment="Stretch" Margin="0,0,0,0" ScrollViewer.VerticalScrollBarVisibility="Visible"
+              VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
         <ListView.Resources>
             <Style TargetType="{x:Type GridViewColumnHeader}">
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -18,10 +18,10 @@
                 <GridViewColumn Header="Time" Width="70" DisplayMemberBinding="{Binding Time}"/>
                 <GridViewColumn Header="Type" Width="70" DisplayMemberBinding="{Binding Type}"/>
                 <GridViewColumn Header="Level" Width="70" DisplayMemberBinding="{Binding Level}"/>
-                <GridViewColumn Header="Event ID" Width="125" DisplayMemberBinding="{Binding EventId}"/>
-                <GridViewColumn Header="Object" Width="250" DisplayMemberBinding="{Binding Object}"/>
-                <GridViewColumn Header="Actor" Width="250" DisplayMemberBinding="{Binding Actor}"/>
-                <GridViewColumn Header="Message" Width="Auto">
+                <GridViewColumn Header="Event ID" Width="100" DisplayMemberBinding="{Binding EventId}"/>
+                <GridViewColumn Header="Object" Width="125" DisplayMemberBinding="{Binding Object}"/>
+                <GridViewColumn Header="Actor" Width="125" DisplayMemberBinding="{Binding Actor}"/>
+                <GridViewColumn Header="Message" Width="400">
                     <GridViewColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock TextWrapping="Wrap" Text="{Binding Message}"/>
@@ -32,8 +32,8 @@
         </ListView.View>
         <ListView.ItemContainerStyle>
             <Style TargetType="{x:Type ListViewItem}">
-                <Setter Property="Foreground" Value="{Binding ForegroundColor, Converter={conv:ToString}}" />
-                <Setter Property="Background" Value="{Binding BackgroundColor, Converter={conv:ToString}}" />
+                <Setter Property="Foreground" Value="{Binding Foreground}" />
+                <Setter Property="Background" Value="{Binding Background}" />
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Margin" Value="0"/>
                 <Setter Property="Padding" Value="0"/>
@@ -42,13 +42,13 @@
                 <Style.Triggers>
                     <Trigger Property="IsSelected" Value="True">
                         <Setter Property="Opacity" Value="0.75"/>
-                        <Setter Property="Foreground" Value="{Binding ForegroundColor, Converter={conv:ToString}}" />
-                        <Setter Property="Background" Value="{Binding BackgroundColor, Converter={conv:ToString}}" />
+                        <Setter Property="Foreground" Value="{Binding Foreground}" />
+                        <Setter Property="Background" Value="{Binding Background}" />
                     </Trigger>
                     <Trigger Property="IsMouseOver" Value="True">
                         <Setter Property="Opacity" Value="0.5"/>
-                        <Setter Property="Foreground" Value="{Binding ForegroundColor, Converter={conv:ToString}}" />
-                        <Setter Property="Background" Value="{Binding BackgroundColor, Converter={conv:ToString}}" />
+                        <Setter Property="Foreground" Value="{Binding Foreground}" />
+                        <Setter Property="Background" Value="{Binding Background}" />
                     </Trigger>
                 </Style.Triggers>
             </Style>

@@ -1,8 +1,10 @@
 ﻿using LegalLab.Extensions;
+using LegalLab.Models.Network;
 using LegalLab.Models.Standards;
-using LegalLab.Models.Wallet;
+using LegalLab.Tabs;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -29,7 +31,7 @@ namespace LegalLab.Models.Legal
 	/// Legal ID Model
 	/// </summary>
 	[Singleton]
-	public class LegalModel : PersistedModel, IDisposable
+	public class LegalModel : ComponentModel
 	{
 		private readonly PersistedProperty<string> firstName;
 		private readonly PersistedProperty<string> middleName;
@@ -70,7 +72,7 @@ namespace LegalLab.Models.Legal
 		private readonly Property<bool> isTemplate;
 		private readonly Property<bool> isContract;
 
-		private readonly Dictionary<string, IdentityWrapper> identities = [];
+		private readonly ObservableCollection<IdentityWrapper> identities = [];     // Only used by the GUI thread.
 
 		private readonly Command preview;
 		private readonly Command apply;
@@ -78,6 +80,7 @@ namespace LegalLab.Models.Legal
 		private readonly ContractsClient contracts;
 		private readonly HttpFileUploadClient httpFileUploadClient;
 		private ContractModel currentContract;
+		private int loadNr = 0;
 
 		/// <summary>
 		/// Legal ID Model
@@ -87,7 +90,7 @@ namespace LegalLab.Models.Legal
 		/// <param name="FileUploadJid">HTTP File Upload JID.</param>
 		/// <param name="MaxFileSize">Maximum file size for file uploads.</param>
 		public LegalModel(XmppClient Client, string ComponentJid, string FileUploadJid, long? MaxFileSize)
-			: base()
+			: base(Client)
 		{
 			this.Add(this.firstName = new PersistedProperty<string>("Legal", nameof(this.FirstName), true, string.Empty, this));
 			this.Add(this.middleName = new PersistedProperty<string>("Legal", nameof(this.MiddleName), true, string.Empty, this));
@@ -164,24 +167,41 @@ namespace LegalLab.Models.Legal
 			Append(Question, e.RequestorBareJid, ", from ", string.Empty);
 			Question.Append(". Do you want to sign?");
 
-			MainWindow.UpdateGui(async () =>
+			return AnswerPetition(Question.ToString(), async (Accept) =>
 			{
-				switch (MessageBox.Show(Question.ToString(), "Petition received", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No))
+				byte[] Signature = Accept ? await this.contracts.SignAsync(e.ContentToSign, SignWith.CurrentKeys) : [];
+
+				await this.contracts.PetitionSignatureResponseAsync(e.SignatoryIdentityId,
+					e.ContentToSign, Signature, e.PetitionId, e.RequestorBareJid, Accept);
+			});
+		}
+
+		/// <summary>
+		/// Lets the user answer a petition. No response is sent, if the user cancels.
+		/// </summary>
+		/// <param name="Question">Question to ask</param>
+		/// <param name="Respond">Method sending the response.</param>
+		private static async Task AnswerPetition(string Question, Func<bool, Task> Respond)
+		{
+			try
+			{
+				switch (await MainWindow.MessageBox(Question, "Petition received", MessageBoxButton.YesNoCancel,
+					MessageBoxImage.Question, MessageBoxResult.No))
 				{
 					case MessageBoxResult.Yes:
-						byte[] Signature = await this.contracts.SignAsync(e.ContentToSign, SignWith.CurrentKeys);
-						await this.contracts.PetitionSignatureResponseAsync(e.SignatoryIdentityId,
-							e.ContentToSign, Signature, e.PetitionId, e.RequestorBareJid, true);
+						await Respond(true);
 						break;
 
 					case MessageBoxResult.No:
-						await this.contracts.PetitionSignatureResponseAsync(e.SignatoryIdentityId,
-							e.ContentToSign, [], e.PetitionId, e.RequestorBareJid, false);
+						await Respond(false);
 						break;
 				}
-			});
-
-			return Task.CompletedTask;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				MainWindow.ErrorBox(ex.Message);
+			}
 		}
 
 		private Task Contracts_PetitionForPeerReviewIDReceived(object Sender, SignaturePetitionEventArgs e)
@@ -196,7 +216,7 @@ namespace LegalLab.Models.Legal
 
 			Question.Append("A petition for your contract with ID ");
 			Question.Append(e.RequestedContractId);
-			Question.Append("has been received for the following purpose: ");
+			Question.Append(" has been received for the following purpose: ");
 			Question.Append(e.Purpose);
 			Question.Append(" The petition was sent by");
 
@@ -205,23 +225,8 @@ namespace LegalLab.Models.Legal
 			Append(Question, e.RequestorBareJid, ", from ", string.Empty);
 			Question.Append(". Do you want to give access to the contract?");
 
-			MainWindow.UpdateGui(async () =>
-			{
-				switch (MessageBox.Show(Question.ToString(), "Petition received", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No))
-				{
-					case MessageBoxResult.Yes:
-						await this.contracts.PetitionContractResponseAsync(e.RequestedContractId,
-							e.PetitionId, e.RequestorBareJid, true);
-						break;
-
-					case MessageBoxResult.No:
-						await this.contracts.PetitionContractResponseAsync(e.RequestedContractId,
-							e.PetitionId, e.RequestorBareJid, false);
-						break;
-				}
-			});
-
-			return Task.CompletedTask;
+			return AnswerPetition(Question.ToString(), (Accept) => this.contracts.PetitionContractResponseAsync(
+				e.RequestedContractId, e.PetitionId, e.RequestorBareJid, Accept));
 		}
 
 		private static void AppendPersonalInfo(StringBuilder Question, PersonalInformation PersonalInfo)
@@ -250,7 +255,7 @@ namespace LegalLab.Models.Legal
 
 		private Task Contracts_PetitionClientUrlReceived(object Sender, PetitionClientUrlEventArgs e)
 		{
-			WalletModel.OpenUrl(e.ClientUrl);
+			MainWindow.OpenUrl(e.ClientUrl);
 			return Task.CompletedTask;
 		}
 
@@ -259,29 +264,30 @@ namespace LegalLab.Models.Legal
 			return Task.CompletedTask;  // TODO
 		}
 
-		private Task Contracts_ContractProposalReceived(object Sender, ContractProposalEventArgs e)
+		private async Task Contracts_ContractProposalReceived(object Sender, ContractProposalEventArgs e)
 		{
-			MainWindow.UpdateGui(async () =>
+			if (!this.AutoSignProposals &&
+				!await MainWindow.Confirm("You have received a proposal to sign a contract as " +
+				e.Role + ", with the following message:\r\n\r\n" + e.MessageText +
+				"\r\n\r\nDo you want to review the contract?"))
 			{
-				if (!this.AutoSignProposals)
-				{
-					if (MessageBox.Show("You have received a proposal to sign a contract as " +
-						e.Role + ", with the following message:\r\n\r\n" + e.MessageText +
-						"\r\n\r\nDo you want to review the contract?", "Confirm",
-						MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-					{
-						return;
-					}
-				}
+				return;
+			}
 
+			await MainWindow.CallOnGuiThread(async () =>
+			{
 				MainWindow.SelectTab(MainWindow.currentInstance.ContractsTab);
-				await this.LoadContract(e.ContractId);
 
-				if (this.AutoSignProposals)
+				this.contractTemplateName.Value = string.Empty;
+				this.existingContractId.Value = e.ContractId;
+
+				await this.LoadContract(e.ContractId, false, null);
+
+				// If the proposed contract could not be loaded, another contract is shown.
+
+				if (this.AutoSignProposals && this.currentContract?.ContractId == e.ContractId)
 					await this.currentContract.SignAsRole(e.Role, false);
 			});
-
-			return Task.CompletedTask;
 		}
 
 		private async Task Contracts_ContractCreated(object Sender, ContractReferenceEventArgs e)
@@ -332,7 +338,11 @@ namespace LegalLab.Models.Legal
 
 			await RuntimeSettings.SetAsync("Contract.Id." + Contract.ContractId, sb.ToString());
 
-			this.ContractAdded(sb.ToString(), Contract);
+			await MainWindow.UpdateGui(() =>
+			{
+				this.ContractAdded(sb.ToString(), Contract);
+				return Task.CompletedTask;
+			});
 		}
 
 		/// <summary>
@@ -371,50 +381,50 @@ namespace LegalLab.Models.Legal
 
 		public async Task RemoveContract(string ContractId)
 		{
-			ChunkedList<TemplateReferenceModel> TemplatesToKeep = [];
-			ChunkedList<ContractReferenceModel> ExistingContractsToKeep = [];
-			bool TemplatesChanged = false;
-			bool ExistingChanged = false;
+			ChunkedList<string> Keys = [];
 
-			foreach (TemplateReferenceModel Model in this.Templates)
+			await MainWindow.UpdateGui(() =>
 			{
-				if (Model.ContractId == ContractId)
+				ChunkedList<TemplateReferenceModel> TemplatesToKeep = [];
+				ChunkedList<ContractReferenceModel> ExistingContractsToKeep = [];
+
+				foreach (TemplateReferenceModel Model in this.Templates)
 				{
-					await RuntimeSettings.DeleteAsync("Contract.Template." + Model.TemplateName);
-					TemplatesChanged = true;
+					if (Model.ContractId == ContractId)
+						Keys.Add("Contract.Template." + Model.TemplateName);
+					else
+						TemplatesToKeep.Add(Model);
 				}
-				else
-					TemplatesToKeep.Add(Model);
-			}
 
-			foreach (ContractReferenceModel Model in this.ExistingContracts)
-			{
-				if (Model.ContractId == ContractId)
+				foreach (ContractReferenceModel Model in this.ExistingContracts)
 				{
-					await RuntimeSettings.DeleteAsync("Contract.Id." + ContractId);
-					ExistingChanged = true;
+					if (Model.ContractId == ContractId)
+						Keys.Add("Contract.Id." + ContractId);
+					else
+						ExistingContractsToKeep.Add(Model);
 				}
-				else
-					ExistingContractsToKeep.Add(Model);
-			}
 
-			if (TemplatesChanged)
-			{
-				await MainWindow.UpdateGui(() =>
-				{
+				if (TemplatesToKeep.Count < this.Templates.Length)
 					this.Templates = [.. TemplatesToKeep];
-					return Task.CompletedTask;
-				});
-			}
 
-			if (ExistingChanged)
-			{
-				await MainWindow.UpdateGui(() =>
-				{
+				if (ExistingContractsToKeep.Count < this.ExistingContracts.Length)
 					this.ExistingContracts = [.. ExistingContractsToKeep];
-					return Task.CompletedTask;
-				});
-			}
+
+				if (this.Template?.ContractId == ContractId)
+				{
+					// The contract is still shown, but there is no longer a reference that can be removed.
+
+					this.IsTemplate = false;
+					this.IsContract = false;
+
+					this.currentContract?.UpdateCommands();
+				}
+
+				return Task.CompletedTask;
+			});
+
+			foreach (string Key in Keys)
+				await RuntimeSettings.DeleteAsync(Key);
 		}
 
 		private Task Contracts_ClientMessage(object Sender, ClientMessageEventArgs e)
@@ -433,140 +443,12 @@ namespace LegalLab.Models.Legal
 			else
 				sb.AppendLine(" Application could not be validated or rejected.");
 
-			ValidClaim[] ValidClaims = e.ValidClaims;
-			int i, c;
-
-			if ((c = ValidClaims.Length) > 0)
-			{
-				sb.AppendLine();
-				sb.Append("Valid claims: ");
-
-				for (i = 0; i < c; i++)
-				{
-					if (i == c - 1)
-						sb.Append(" and ");
-					else if (i > 0)
-						sb.Append(", ");
-
-					sb.Append(ValidClaims[i].Claim);
-				}
-
-				sb.AppendLine();
-			}
-
-			ValidPhoto[] ValidPhotos = e.ValidPhotos;
-
-			if ((c = ValidPhotos.Length) > 0)
-			{
-				sb.AppendLine();
-				sb.Append("Valid photos: ");
-
-				for (i = 0; i < c; i++)
-				{
-					if (i == c - 1)
-						sb.Append(" and ");
-					else if (i > 0)
-						sb.Append(", ");
-
-					sb.Append(ValidPhotos[i].FileName);
-				}
-
-				sb.AppendLine();
-			}
-
-			InvalidClaim[] InvalidClaims = e.InvalidClaims;
-
-			if ((c = InvalidClaims.Length) > 0)
-			{
-				sb.AppendLine();
-				sb.Append("Invalid claims: ");
-
-				for (i = 0; i < c; i++)
-				{
-					if (i == c - 1)
-						sb.Append(" and ");
-					else if (i > 0)
-						sb.Append(", ");
-
-					sb.Append(InvalidClaims[i].Claim);
-
-					if (!string.IsNullOrEmpty(InvalidClaims[i].Reason))
-					{
-						sb.Append(" (");
-						sb.Append(InvalidClaims[i].Reason);
-						sb.Append(')');
-					}
-				}
-
-				sb.AppendLine();
-			}
-
-			InvalidPhoto[] InvalidPhotos = e.InvalidPhotos;
-
-			if ((c = InvalidPhotos.Length) > 0)
-			{
-				sb.AppendLine();
-				sb.Append("Invalid photos: ");
-
-				for (i = 0; i < c; i++)
-				{
-					if (i == c - 1)
-						sb.Append(" and ");
-					else if (i > 0)
-						sb.Append(", ");
-
-					sb.Append(InvalidPhotos[i].FileName);
-
-					if (!string.IsNullOrEmpty(InvalidClaims[i].Reason))
-					{
-						sb.Append(" (");
-						sb.Append(InvalidClaims[i].Reason);
-						sb.Append(')');
-					}
-				}
-
-				sb.AppendLine();
-			}
-
-			string[] UnvalidatedClaims = e.UnvalidatedClaims;
-
-			if ((c = UnvalidatedClaims.Length) > 0)
-			{
-				sb.AppendLine();
-				sb.Append("Unvalidated claims: ");
-
-				for (i = 0; i < c; i++)
-				{
-					if (i == c - 1)
-						sb.Append(" and ");
-					else if (i > 0)
-						sb.Append(", ");
-
-					sb.Append(UnvalidatedClaims[i]);
-				}
-
-				sb.AppendLine();
-			}
-
-			string[] UnvalidatedPhotos = e.UnvalidatedPhotos;
-
-			if ((c = UnvalidatedPhotos.Length) > 0)
-			{
-				sb.AppendLine();
-				sb.Append("Unvalidated photos: ");
-
-				for (i = 0; i < c; i++)
-				{
-					if (i == c - 1)
-						sb.Append(" and ");
-					else if (i > 0)
-						sb.Append(", ");
-
-					sb.Append(UnvalidatedPhotos[i]);
-				}
-
-				sb.AppendLine();
-			}
+			AppendList(sb, "Valid claims: ", e.ValidClaims, (Claim) => Claim.Claim, null);
+			AppendList(sb, "Valid photos: ", e.ValidPhotos, (Photo) => Photo.FileName, null);
+			AppendList(sb, "Invalid claims: ", e.InvalidClaims, (Claim) => Claim.Claim, (Claim) => Claim.Reason);
+			AppendList(sb, "Invalid photos: ", e.InvalidPhotos, (Photo) => Photo.FileName, (Photo) => Photo.Reason);
+			AppendList(sb, "Unvalidated claims: ", e.UnvalidatedClaims, (Claim) => Claim, null);
+			AppendList(sb, "Unvalidated photos: ", e.UnvalidatedPhotos, (Photo) => Photo, null);
 
 			MainWindow.MessageBox(sb.ToString(), "Identity Application Validation Result",
 				MessageBoxButton.OK, MessageBoxImage.Information);
@@ -574,10 +456,62 @@ namespace LegalLab.Models.Legal
 			return Task.CompletedTask;
 		}
 
-		/// <inheritdoc/>
-		public void Dispose()
+		private static void AppendList<T>(StringBuilder sb, string Title, T[] Items, Func<T, string> GetName, Func<T, string> GetReason)
 		{
+			int i, c = Items.Length;
+			if (c == 0)
+				return;
+
+			sb.AppendLine();
+			sb.Append(Title);
+
+			for (i = 0; i < c; i++)
+			{
+				if (i > 0)
+					sb.Append(i == c - 1 ? " and " : ", ");
+
+				sb.Append(GetName(Items[i]));
+
+				string Reason = GetReason?.Invoke(Items[i]);
+				if (!string.IsNullOrEmpty(Reason))
+				{
+					sb.Append(" (");
+					sb.Append(Reason);
+					sb.Append(')');
+				}
+			}
+
+			sb.AppendLine();
+		}
+
+		/// <inheritdoc/>
+		public override async Task Stop()
+		{
+			if (this.currentContract is not null)
+				await this.currentContract.Stop();
+
+			await base.Stop();
+		}
+
+		/// <inheritdoc/>
+		public override void Dispose()
+		{
+			base.Dispose();
+
 			this.contracts.Dispose();
+			this.httpFileUploadClient.Dispose();
+		}
+
+		/// <inheritdoc/>
+		protected override void UpdateCommands()
+		{
+			this.preview.RaiseCanExecuteChanged();
+			this.apply.RaiseCanExecuteChanged();
+
+			foreach (IdentityWrapper Identity in this.identities)
+				Identity.UpdateCommands();
+
+			this.currentContract?.UpdateCommands();
 		}
 
 		/// <summary>
@@ -601,14 +535,6 @@ namespace LegalLab.Models.Legal
 			await this.contracts.LoadKeys(true);
 
 			LegalIdentity[] Identities = await this.contracts.GetLegalIdentitiesAsync();
-
-			lock (this.identities)
-			{
-				foreach (LegalIdentity Identity in Identities)
-					this.identities[Identity.Id] = new IdentityWrapper(this.contracts.Client.Domain, Identity, this);
-			}
-
-			this.RaisePropertyChanged(nameof(this.Identities));
 
 			Dictionary<string, object> Settings = await RuntimeSettings.GetWhereKeyLikeAsync("Contract.Template.*", "*");
 			SortedDictionary<string, TemplateReferenceModel> Templates = [];
@@ -638,9 +564,23 @@ namespace LegalLab.Models.Legal
 
 			await MainWindow.UpdateGui(() =>
 			{
+				ContractsTab ContractsTab = MainWindow.currentInstance.ContractsTab;
+
+				foreach (LegalIdentity Identity in Identities)
+				{
+					if (this.GetIdentityWrapper(Identity.Id) is null)   // Otherwise updated in the meantime.
+						this.identities.Add(new IdentityWrapper(this.contracts.Client.Domain, Identity, this));
+				}
+
 				MainWindow.currentInstance.LegalIdTab.DataContext = this;
-				MainWindow.currentInstance.ContractsTab.DataContext = this;
-				MainWindow.currentInstance.ContractsTab.ContractCommands.DataContext = this;
+				ContractsTab.DataContext = this;
+				ContractsTab.ContractCommands.DataContext = this;
+
+				// A contract loaded using a previous connection cannot be used any more.
+
+				ContractsTab.CreateParameters.Children.Clear();
+				ContractsTab.TemplateCommands.Visibility = Visibility.Hidden;
+				ContractsTab.ContractToCreate.Visibility = Visibility.Hidden;
 
 				return Task.CompletedTask;
 			});
@@ -919,29 +859,41 @@ namespace LegalLab.Models.Legal
 		/// <summary>
 		/// Legal Identities registered on the account.
 		/// </summary>
-		public IdentityWrapper[] Identities
-		{
-			get
-			{
-				lock (this.identities)
-				{
-					IdentityWrapper[] Result = new IdentityWrapper[this.identities.Count];
-					this.identities.Values.CopyTo(Result, 0);
-					return Result;
-				}
-			}
-		}
+		public ObservableCollection<IdentityWrapper> Identities => this.identities;
 
 		private Task Contracts_IdentityUpdated(object Sender, LegalIdentityEventArgs e)
 		{
-			lock (this.identities)
+			return this.IdentityUpdated(e.Identity);
+		}
+
+		/// <summary>
+		/// Shows a new or updated identity.
+		/// </summary>
+		/// <param name="Identity">Identity</param>
+		private Task IdentityUpdated(LegalIdentity Identity)
+		{
+			return MainWindow.UpdateGui(() =>
 			{
-				this.identities[e.Identity.Id] = new IdentityWrapper(this.contracts.Client.Domain, e.Identity, this);
+				IdentityWrapper Wrapper = this.GetIdentityWrapper(Identity.Id);
+
+				if (Wrapper is null)
+					this.identities.Add(new IdentityWrapper(this.contracts.Client.Domain, Identity, this));
+				else
+					Wrapper.Update(Identity);
+
+				return Task.CompletedTask;
+			});
+		}
+
+		private IdentityWrapper GetIdentityWrapper(string Id)
+		{
+			foreach (IdentityWrapper Wrapper in this.identities)
+			{
+				if (Wrapper.Id == Id)
+					return Wrapper;
 			}
 
-			this.RaisePropertyChanged(nameof(this.Identities));
-
-			return Task.CompletedTask;
+			return null;
 		}
 
 		#endregion
@@ -960,7 +912,7 @@ namespace LegalLab.Models.Legal
 
 		private bool CanExecuteApply()
 		{
-			return this.contracts.Client.State == XmppState.Connected;
+			return this.IsConnected;
 		}
 
 		private Task ExecuteApply()
@@ -977,6 +929,8 @@ namespace LegalLab.Models.Legal
 		{
 			try
 			{
+				MainWindow.MouseHourglass();
+
 				if (!Preview)
 				{
 					LegalIdentity[] Identities = await this.contracts.GetLegalIdentitiesAsync();
@@ -1050,19 +1004,17 @@ namespace LegalLab.Models.Legal
 				}
 				else
 				{
-					lock (this.identities)
-					{
-						this.identities[Identity.Id] = new IdentityWrapper(this.contracts.Client.Domain, Identity, this);
-					}
-
-					this.RaisePropertyChanged(nameof(this.Identities));
-
+					await this.IdentityUpdated(Identity);
 					this.PreviewId = string.Empty;
 				}
 			}
 			catch (Exception ex)
 			{
 				MainWindow.ErrorBox(ex.Message);
+			}
+			finally
+			{
+				MainWindow.MouseDefault();
 			}
 		}
 
@@ -1090,23 +1042,8 @@ namespace LegalLab.Models.Legal
 			Append(Question, e.RequestorBareJid, ", from ", string.Empty);
 			Question.Append(". Do you want to return your identity information?");
 
-			MainWindow.UpdateGui(async () =>
-			{
-				switch (MessageBox.Show(Question.ToString(), "Petition received", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No))
-				{
-					case MessageBoxResult.Yes:
-						await this.contracts.PetitionIdentityResponseAsync(e.RequestedIdentityId,
-							e.PetitionId, e.RequestorBareJid, true);
-						break;
-
-					case MessageBoxResult.No:
-						await this.contracts.PetitionIdentityResponseAsync(e.RequestedIdentityId,
-							e.PetitionId, e.RequestorBareJid, false);
-						break;
-				}
-			});
-
-			return Task.CompletedTask;
+			return AnswerPetition(Question.ToString(), (Accept) => this.contracts.PetitionIdentityResponseAsync(
+				e.RequestedIdentityId, e.PetitionId, e.RequestorBareJid, Accept));
 		}
 
 		private static void Append(StringBuilder Question, string Value, string PrefixIfNotEmpty, string SuffixIfNotEmpty)
@@ -1142,11 +1079,8 @@ namespace LegalLab.Models.Legal
 			{
 				this.contractTemplateName.Value = value;
 				this.existingContractId.Value = string.Empty;
-				MainWindow.UpdateGui(async () =>
-				{
-					this.RaisePropertyChanged(nameof(this.ExistingContractId));
-					await this.LoadTemplate(value, null);
-				});
+
+				_ = this.LoadTemplate(value, null);
 			}
 		}
 
@@ -1169,11 +1103,8 @@ namespace LegalLab.Models.Legal
 			{
 				this.existingContractId.Value = value;
 				this.contractTemplateName.Value = string.Empty;
-				MainWindow.UpdateGui(async () =>
-				{
-					this.RaisePropertyChanged(nameof(this.ContractTemplateName));
-					await this.LoadContract(value);
-				});
+
+				_ = this.LoadContract(value, false, null);
 			}
 		}
 
@@ -1185,7 +1116,8 @@ namespace LegalLab.Models.Legal
 		public async Task SetContractTemplateName(string Name, Dictionary<CaseInsensitiveString, object> PresetValues)
 		{
 			this.contractTemplateName.Value = Name;
-			this.RaisePropertyChanged(nameof(this.ContractTemplateName));
+			this.existingContractId.Value = string.Empty;
+
 			await this.LoadTemplate(Name, PresetValues);
 		}
 
@@ -1224,13 +1156,20 @@ namespace LegalLab.Models.Legal
 		public void ContractTemplateAdded(string TemplateName, Contract Contract)
 		{
 			SortedDictionary<string, TemplateReferenceModel> Templates = [];
+			string Selected = this.ContractTemplateName;
 
 			foreach (TemplateReferenceModel Ref in this.Templates)
-				Templates[Ref.TemplateName] = Ref;
+			{
+				if (Ref.TemplateName != TemplateName)
+					Templates[Ref.TemplateName] = Ref;
+				else if (Ref.ContractId == Contract.ContractId)
+					return;     // Already in the list.
+			}
 
 			Templates[TemplateName] = new TemplateReferenceModel(TemplateName, Contract.ContractId);
 
 			this.Templates = Templates.ToValueArray();
+			this.contractTemplateName.Value = Selected;     // The selection is lost, if the reference selected was replaced.
 		}
 
 		/// <summary>
@@ -1241,93 +1180,97 @@ namespace LegalLab.Models.Legal
 		public void ContractAdded(string Name, Contract Contract)
 		{
 			SortedDictionary<string, ContractReferenceModel> ExistingContracts = new(new ReverseOrder<string>());
+			string Selected = this.ExistingContractId;
 
 			foreach (ContractReferenceModel Ref in this.ExistingContracts)
-				ExistingContracts[Ref.ContractName] = Ref;
+			{
+				if (Ref.ContractId != Contract.ContractId)
+					ExistingContracts[Ref.ContractName] = Ref;
+				else if (Ref.ContractName == Name)
+					return;     // Already in the list.
+			}
 
 			ExistingContracts[Name] = new ContractReferenceModel(Name, Contract.ContractId);
 
 			this.ExistingContracts = ExistingContracts.ToValueArray();
+			this.existingContractId.Value = Selected;     // The selection is lost, if the reference selected was replaced.
 		}
 
 		private async Task LoadTemplate(string TemplateName, Dictionary<CaseInsensitiveString, object> PresetValues)
 		{
-			string ContractId = await RuntimeSettings.GetAsync("Contract.Template." + TemplateName, string.Empty);
-			if (string.IsNullOrEmpty(ContractId))
+			if (string.IsNullOrEmpty(TemplateName))
 				return;
 
 			try
 			{
-				MainWindow.MouseHourglass();
-				this.Template = await this.contracts.GetContractAsync(ContractId);
-				this.IsTemplate = true;
-				this.IsContract = false;
-				MainWindow.MouseDefault();
+				string ContractId = await RuntimeSettings.GetAsync("Contract.Template." + TemplateName, string.Empty);
 
-				if (this.currentContract is not null)
-					await this.currentContract.Stop();
-
-				this.currentContract = await ContractModel.CreateAsync(this.contracts, this.Template, MainWindow.DesignModel,
-					MainWindow.currentInstance.ContractsTab.MachineReadableXmlEditor);
-
-				await this.currentContract.Start();
-
-				await this.currentContract.PopulateParameters(
-					MainWindow.currentInstance.ContractsTab.LanguageOptions,
-					MainWindow.currentInstance.ContractsTab.CreateParameters,
-					MainWindow.currentInstance.ContractsTab.TemplateCommands,
-					PresetValues);
-
-				await this.currentContract.PopulateContract(
-					MainWindow.currentInstance.ContractsTab.ContractToCreate,
-					MainWindow.currentInstance.ContractsTab.ContractToCreateHumanReadable);
+				await this.LoadContract(ContractId, true, PresetValues);
 			}
 			catch (Exception ex)
 			{
-				if (await MainWindow.MessageBox("Unable to load template. Do you want to remove it?\r\n\r\nError returned: " +
-					ex.Message, "Error", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) == MessageBoxResult.Yes)
-				{
-					await this.RemoveContract(ContractId);
-				}
+				Log.Exception(ex);
+				MainWindow.ErrorBox(ex.Message);
 			}
 		}
 
-		private async Task LoadContract(string ContractId)
+		/// <summary>
+		/// Loads and shows a contract or a template. Must be called from the main UI thread.
+		/// </summary>
+		/// <param name="ContractId">ID of contract</param>
+		/// <param name="IsTemplate">If the contract is to be used as a template for new contracts.</param>
+		/// <param name="PresetValues">Optional preset values. Can be null.</param>
+		private async Task LoadContract(string ContractId, bool IsTemplate, Dictionary<CaseInsensitiveString, object> PresetValues)
 		{
+			if (string.IsNullOrEmpty(ContractId))
+				return;
+
+			int Nr = ++this.loadNr;
+
 			try
 			{
 				MainWindow.MouseHourglass();
-				this.Template = await this.contracts.GetContractAsync(ContractId);
-				this.Template = await this.contracts.GetContractAsync(ContractId);
-				this.IsTemplate = false;
-				this.IsContract = true;
-				MainWindow.MouseDefault();
+
+				Contract Contract = await this.contracts.GetContractAsync(ContractId);
+
+				if (Nr != this.loadNr)
+					return;     // Another contract has been selected.
+
+				ContractsTab Tab = MainWindow.currentInstance.ContractsTab;
+				ContractModel Model = await ContractModel.CreateAsync(this.contracts, Contract, MainWindow.DesignModel, Tab.MachineReadableXmlEditor);
+
+				if (Nr != this.loadNr)
+					return;
+
+				this.Template = Contract;
+				this.IsTemplate = IsTemplate;
+				this.IsContract = !IsTemplate;
 
 				if (this.currentContract is not null)
 					await this.currentContract.Stop();
 
-				this.currentContract = await ContractModel.CreateAsync(this.contracts, this.Template, MainWindow.DesignModel,
-					MainWindow.currentInstance.ContractsTab.MachineReadableXmlEditor);
+				this.currentContract = Model;
 
-				await this.currentContract.Start();
+				await Model.Start();
+				await Model.PopulateParameters(Tab.LanguageOptions, Tab.CreateParameters, Tab.TemplateCommands, PresetValues);
 
-				await this.currentContract.PopulateParameters(
-					MainWindow.currentInstance.ContractsTab.LanguageOptions,
-					MainWindow.currentInstance.ContractsTab.CreateParameters,
-					MainWindow.currentInstance.ContractsTab.TemplateCommands,
-					null);
-
-				await this.currentContract.PopulateContract(
-					MainWindow.currentInstance.ContractsTab.ContractToCreate,
-					MainWindow.currentInstance.ContractsTab.ContractToCreateHumanReadable);
+				if (Nr == this.loadNr)
+					await Model.PopulateContract(Tab.ContractToCreate, Tab.ContractToCreateHumanReadable);
 			}
 			catch (Exception ex)
 			{
-				if (await MainWindow.MessageBox("Unable to load contract. Do you want to remove it?\r\n\r\nError returned: " +
-					ex.Message, "Error", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) == MessageBoxResult.Yes)
+				if (Nr == this.loadNr &&
+					await MainWindow.MessageBox("Unable to load " + (IsTemplate ? "template" : "contract") +
+					". Do you want to remove it?\r\n\r\nError returned: " + ex.Message, "Error",
+					MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
 				{
 					await this.RemoveContract(ContractId);
 				}
+			}
+			finally
+			{
+				if (Nr == this.loadNr)
+					MainWindow.MouseDefault();
 			}
 		}
 

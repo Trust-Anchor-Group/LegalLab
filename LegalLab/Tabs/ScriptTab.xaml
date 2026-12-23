@@ -8,7 +8,7 @@
     <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Bottom" Margin="5,5,5,5">
             <TextBlock>Enter script to execute below. Execute by pressing ENTER. Script reference: 
-                <Hyperlink NavigateUri="{Binding ReferenceUri}" Click="OpenScriptReference">
+                <Hyperlink NavigateUri="{Binding ReferenceUri}">
                     <Run Text="{Binding ReferenceUri}" d:Text="https://lab.tagroot.io/Script.md"/>
                 </Hyperlink>
             </TextBlock>

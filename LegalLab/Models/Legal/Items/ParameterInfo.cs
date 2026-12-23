@@ -2,9 +2,13 @@
 using LegalLab.Models.Design;
 using LegalLab.Models.Items;
 using System;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using Waher.Content.Markdown;
+using Waher.Events;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.HumanReadable;
 using Waher.Script;
@@ -17,8 +21,6 @@ namespace LegalLab.Models.Legal.Items
 	public abstract class ParameterInfo : OrderedItem, INamedItem, ITranslatable
 	{
 		private readonly Property<string> name;
-		private readonly Property<object> description;
-		private readonly Property<string> descriptionAsMarkdown;
 		protected readonly Property<object> @value;
 		private readonly Property<string> expression;
 		private readonly Property<string> guide;
@@ -30,6 +32,11 @@ namespace LegalLab.Models.Legal.Items
 		protected readonly DesignModel designModel;
 
 		private Parameter parameter;
+		private Control control = null;
+		private object description = null;
+		private string descriptionAsMarkdown = null;
+		private string language = null;
+		private string errorMessage = null;
 
 		/// <summary>
 		/// Contains information about a parameter
@@ -43,13 +50,10 @@ namespace LegalLab.Models.Legal.Items
 			DesignModel DesignModel, IProperty Parameters)
 			: base(Parameters)
 		{
-			string Language = DesignModel?.Language ?? Contract.DefaultLanguage;
-
 			this.parameter = Parameter;
 			this.designModel = DesignModel;
 			this.name = new Property<string>(nameof(this.Name), Parameter.Name, this);
-			this.description = new Property<object>(nameof(this.Description), Parameter.ToSimpleXAML(Language, Contract).Result, this);
-			this.descriptionAsMarkdown = new Property<string>(nameof(this.DescriptionAsMarkdown), Parameter.ToMarkdown(Language, Contract, MarkdownType.ForEditing).Result.Trim(), this);
+
 			this.@value = new Property<object>(nameof(this.Value), Parameter.ObjectValue, this);
 			this.expression = new Property<string>(nameof(this.Expression), Parameter.Expression, this);
 			this.guide = new Property<string>(nameof(this.Guide), Parameter.Guide, this);
@@ -95,15 +99,108 @@ namespace LegalLab.Models.Legal.Items
 		/// </summary>
 		protected virtual void ParameterObjectUpdated()
 		{
-			this.Value = this.parameter.ObjectValue;
+			this.@value.Value = this.parameter.ObjectValue;		// The parameter object already has the value, which can be null.
 			this.ErrorReason = this.parameter.ErrorReason;
 			this.ErrorText = this.parameter.ErrorText;
 		}
 
 		/// <summary>
-		/// Generated control.
+		/// Generated control. The description of the parameter is shown in its tooltip.
 		/// </summary>
-		public Control Control { get; internal set; }
+		public Control Control
+		{
+			get => this.control;
+			internal set
+			{
+				if (this.control is not null)
+					this.control.ToolTipOpening -= this.Control_ToolTipOpening;
+
+				this.control = value;
+
+				if (this.control is not null)
+				{
+					this.control.ToolTip = this.Name;	// The event is only raised if there is a tooltip.
+					this.control.ToolTipOpening += this.Control_ToolTipOpening;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Renders the tooltip when it is shown. All tooltips would have to be rendered every time a value changes, otherwise.
+		/// </summary>
+		private void Control_ToolTipOpening(object sender, ToolTipEventArgs e)
+		{
+			try
+			{
+				string Language = this.Language;
+				string Error = string.IsNullOrEmpty(this.errorMessage) ? null : MarkdownDocument.Encode(this.errorMessage);
+				object ToolTip = XamlExtensions.RenderSimple(() => this.Parameter.ToXAML(Language, this.Contract, Error)) ?? this.errorMessage;
+
+				if (ToolTip is null)
+					e.Handled = true;	// Nothing to show.
+				else
+					this.control.ToolTip = ToolTip;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Shows if the value of the parameter is valid or not.
+		/// </summary>
+		/// <param name="ErrorMessage">Describes why the value is not valid, or null if it is valid.</param>
+		/// <returns>If the status of the parameter has changed.</returns>
+		internal bool ShowStatus(string ErrorMessage)
+		{
+			bool Changed = ErrorMessage != this.errorMessage;
+
+			this.errorMessage = ErrorMessage;
+			this.control.Background = ErrorMessage is null ? this.Protection.DefaultBrush() : Brushes.Salmon;
+
+			return Changed;
+		}
+
+		/// <summary>
+		/// Describes why the text entered by the user cannot be used as value, or null if it can.
+		/// </summary>
+		internal string InputError { get; set; }
+
+		/// <summary>
+		/// Describes why the value of the parameter is not valid. To be called after a failed validation.
+		/// </summary>
+		/// <returns>Error message.</returns>
+		internal string GetErrorMessage()
+		{
+			StringBuilder Msg = new();
+
+			Msg.Append("Parameter ");
+			Msg.Append(this.Name);
+			Msg.Append(" contains errors.");
+
+			if (!string.IsNullOrEmpty(this.InputError))
+			{
+				Msg.Append(' ');
+				Msg.Append(this.InputError);
+			}
+			else
+			{
+				if (this.ErrorReason.HasValue)
+				{
+					Msg.Append(" Reason: ");
+					Msg.Append(this.ErrorReason.Value.ToString());
+				}
+
+				if (!string.IsNullOrEmpty(this.ErrorText))
+				{
+					Msg.Append(", Text: ");
+					Msg.Append(this.ErrorText);
+				}
+			}
+
+			return Msg.ToString();
+		}
 
 		/// <summary>
 		/// Name
@@ -119,12 +216,40 @@ namespace LegalLab.Models.Legal.Items
 		}
 
 		/// <summary>
-		/// Description (formatted) of the parameter.
+		/// Language used for texts.
+		/// </summary>
+		public string Language
+		{
+			get => this.language ?? this.designModel?.Language ?? this.Contract.DefaultLanguage;
+			internal set
+			{
+				this.language = value;
+				this.LanguageChanged();
+			}
+		}
+
+		/// <summary>
+		/// Shows texts in the current language.
+		/// </summary>
+		internal virtual void LanguageChanged()
+		{
+			this.description = null;
+			this.descriptionAsMarkdown = null;
+
+			this.RaisePropertyChanged(nameof(this.DescriptionAsMarkdown));
+			this.RaisePropertyChanged(nameof(this.Description));
+		}
+
+		/// <summary>
+		/// Description (formatted) of the parameter. It is rendered when it is shown.
 		/// </summary>
 		public object Description
 		{
-			get => this.description.Value;
-			set => this.description.Value = value;
+			get
+			{
+				string Language = this.Language;
+				return this.description ??= XamlExtensions.RenderSimple(() => this.Parameter.ToXAML(Language, this.Contract));
+			}
 		}
 
 		/// <summary>
@@ -132,19 +257,27 @@ namespace LegalLab.Models.Legal.Items
 		/// </summary>
 		public string DescriptionAsMarkdown
 		{
-			get => this.descriptionAsMarkdown.Value;
+			get
+			{
+				string Language = this.Language;
+				return this.descriptionAsMarkdown ??= Task.Run(() => this.Parameter.ToMarkdown(Language, this.Contract, MarkdownType.ForEditing)).Result?.Trim() ?? string.Empty;
+			}
+
 			set
 			{
-				string Language = this.designModel?.Language ?? this.Contract.DefaultLanguage;
-				HumanReadableText Text = value.ToHumanReadableText(Language).Result;
+				string Language = this.Language;
+				HumanReadableText Text = Task.Run(() => value.ToHumanReadableText(Language)).Result;
 
 				if (Text is null)
 					this.Parameter.Descriptions = this.Parameter.Descriptions.Remove(Language);
 				else
 					this.Parameter.Descriptions = this.Parameter.Descriptions.Append(Text);
 
-				this.descriptionAsMarkdown.Value = value;
-				this.description.Value = value.ToSimpleXAML(this.Contract, Language).Result;
+				this.descriptionAsMarkdown = value;
+				this.description = null;
+
+				this.RaisePropertyChanged(nameof(this.DescriptionAsMarkdown));
+				this.RaisePropertyChanged(nameof(this.Description));
 			}
 		}
 
@@ -200,11 +333,11 @@ namespace LegalLab.Models.Legal.Items
 		}
 
 		/// <summary>
-		/// Revalidates the parameter value.
+		/// Revalidates the parameter value, when all changes being made have been made.
 		/// </summary>
 		public void Revalidate()
 		{
-			this.designModel?.ValidateParameters();
+			this.designModel?.ParametersUpdated(false);
 		}
 
 		/// <summary>
@@ -212,13 +345,18 @@ namespace LegalLab.Models.Legal.Items
 		/// </summary>
 		public virtual async Task<bool> ValidateParameter(Variables Variables)
 		{
-			bool Result = await this.Parameter.IsParameterValid(Variables, this.designModel?.Network.Legal.Contracts);
-			
+			bool Result = await this.Parameter.IsParameterValid(Variables, this.ContractsClient);
+
 			this.ErrorReason = this.Parameter.ErrorReason;
 			this.ErrorText = this.Parameter.ErrorText;
 			
 			return Result;
 		}
+
+		/// <summary>
+		/// Contracts client, or null if not connected.
+		/// </summary>
+		protected ContractsClient ContractsClient => this.designModel?.Network?.Legal?.Contracts;
 
 		/// <summary>
 		/// Guiding text.
@@ -243,6 +381,8 @@ namespace LegalLab.Models.Legal.Items
 			{
 				this.Parameter.Protection = value;
 				this.protection.Value = value;
+
+				this.Revalidate();  // The background of the control shows the protection level.
 			}
 		}
 
