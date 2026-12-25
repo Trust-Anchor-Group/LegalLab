@@ -1549,19 +1549,24 @@ namespace LegalLab.Models.Design
 		/// <summary>
 		/// Adds a date and time parameter to the design.
 		/// </summary>
-		public async Task ExecuteAddDateTimeParameter()
+		public Task ExecuteAddDateTimeParameter()
+		{
+			return this.ExecuteAddDateTimeParameter("DateTime", null, defaultParameterDescription);
+		}
+
+		private async Task ExecuteAddDateTimeParameter(string Name, DateTime? Value, params string[] MarkdownDescription)
 		{
 			DateTimeParameter DP = new()
 			{
-				Name = FindNewName("DateTime", this.AllParameterInfos),
-				Descriptions = [await defaultParameterDescription.ToHumanReadableText("en")],
+				Name = FindNewName(Name, this.AllParameterInfos),
+				Descriptions = await MarkdownDescription.ToHumanReadableText("en"),
 				Expression = string.Empty,
 				Guide = string.Empty,
 				Max = null,
 				MaxIncluded = false,
 				Min = null,
 				MinIncluded = false,
-				Value = null,
+				Value = Value,
 				Protection = ProtectionLevel.Normal
 			};
 
@@ -2236,7 +2241,7 @@ namespace LegalLab.Models.Design
 					try
 					{
 						File.Copy(FileName, TempFileName, true);
-						return WordUtilities.ExtractAsMarkdown(TempFileName, out Language);
+						return WordUtilities.ExtractAsMarkdown(TempFileName, true, out Language);
 					}
 					finally
 					{
@@ -2309,10 +2314,21 @@ namespace LegalLab.Models.Design
 								break;
 
 							case ParameterType.Date:
-								if ((P.Value.Values?.Count ?? 0) > 0 && P.Value.Values[0].TryParseDate(out DateTime TP))
+								if ((P.Value.Values?.Count ?? 0) > 0 &&
+									(DateTime.TryParseExact(P.Value.Values[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime TP) ||
+									P.Value.Values[0].TryParseDate(out TP)))
+								{
 									await this.ExecuteAddDateParameter(P.Value.Name, TP, defaultParameterDescription);
+								}
 								else
 									await this.ExecuteAddDateParameter(P.Value.Name, null, defaultParameterDescription);
+								break;
+
+							case ParameterType.DateTime:
+								if ((P.Value.Values?.Count ?? 0) > 0 && P.Value.Values[0].TryParseXmlTZ(out TP))
+									await this.ExecuteAddDateTimeParameter(P.Value.Name, TP, defaultParameterDescription);
+								else
+									await this.ExecuteAddDateTimeParameter(P.Value.Name, null, defaultParameterDescription);
 								break;
 
 							case ParameterType.Time:

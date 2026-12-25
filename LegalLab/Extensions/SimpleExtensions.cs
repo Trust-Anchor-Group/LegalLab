@@ -11,6 +11,7 @@ namespace LegalLab.Extensions
 	public static class SimpleExtensions
 	{
 		private static readonly char[] plusMinusZ = ['+', '-', 'z', 'Z'];
+		private static readonly CultureInfo[] otherDateOrders = [CultureInfo.GetCultureInfo("en-GB"), CultureInfo.GetCultureInfo("sv-SE")];  // Day first, year first
 
 		/// <summary>
 		/// Converts a boolean value to either "Yes" or "No".
@@ -100,6 +101,27 @@ namespace LegalLab.Extensions
 		public static bool HasTimeZone(this string s, CultureInfo Culture)
 		{
 			return DateTime.TryParse(s, Culture, DateTimeStyles.RoundtripKind, out DateTime Value) && Value.Kind != DateTimeKind.Unspecified;
+		}
+
+		/// <summary>
+		/// If a string is a date that means different days in different countries, for instance 01-02-2026. WPF reads such strings as
+		/// American dates, if a converter returns them as they are.
+		/// </summary>
+		/// <param name="s">String representation of value.</param>
+		/// <param name="Culture">Culture</param>
+		/// <returns>If the date can be read in different ways.</returns>
+		public static bool IsAmbiguousDate(this string s, CultureInfo Culture)
+		{
+			if (DateTime.TryParse(s, Culture, DateTimeStyles.None, out DateTime Value))
+			{
+				foreach (CultureInfo Other in otherDateOrders)
+				{
+					if (DateTime.TryParse(s, Other, DateTimeStyles.None, out DateTime OtherValue) && OtherValue != Value)
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		/// <summary>

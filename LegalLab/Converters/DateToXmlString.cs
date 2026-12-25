@@ -30,8 +30,8 @@ namespace LegalLab.Converters
 				if (s.TryParseXmlDate(out DateTime TP))
 					return TP.Date;
 
-				if (s.HasTimeZone(culture))
-					return DependencyProperty.UnsetValue;	// WPF would convert it to local time, which can be another day.
+				if (s.HasTimeZone(culture) || s.IsAmbiguousDate(culture))
+					return DependencyProperty.UnsetValue;	// WPF would convert it to local time, which can be another day, or read it as an American date.
 			}
 
 			return value;
