@@ -30,7 +30,9 @@ namespace LegalLab.Converters
 				return ToString((decimal)d);
 			else if (Value is DateTime TP)
 			{
-				if (TP.TimeOfDay == TimeSpan.Zero && TP.Kind != DateTimeKind.Utc)
+				if (TP.Kind == DateTimeKind.Utc)
+					return TP.ToString() + " Z";
+				else if (TP.TimeOfDay == TimeSpan.Zero)
 					return TP.ToShortDateString();
 				else
 					return TP.ToString();

@@ -52,10 +52,7 @@ namespace LegalLab.Models
 			get => this.@value;
 			set
 			{
-				if (this.@value is null && value is null)
-					return;
-
-				if (this.@value?.Equals(value) ?? false)
+				if (this.IsCurrentValue(value))
 					return;
 
 				this.@value = value;
@@ -75,6 +72,23 @@ namespace LegalLab.Models
 
 				this.model.RaisePropertyChanged(this.name);
 			}
+		}
+
+		/// <summary>
+		/// Checks if a value is the same as the current value of the property. A date and time value in UTC is not the same as a
+		/// value without time zone, even though .NET considers them equal if they show the same time.
+		/// </summary>
+		/// <param name="Value">Value</param>
+		/// <returns>If the value is the current value.</returns>
+		protected bool IsCurrentValue(T Value)
+		{
+			if (this.@value is null || Value is null)
+				return this.@value is null && Value is null;
+
+			if (this.@value is DateTime TP1 && Value is DateTime TP2 && (TP1.Kind == DateTimeKind.Utc) != (TP2.Kind == DateTimeKind.Utc))
+				return false;
+
+			return this.@value.Equals(Value);
 		}
 
 		/// <summary>

@@ -1,5 +1,7 @@
-﻿using System;
+﻿using LegalLab.Extensions;
+using System;
 using System.Globalization;
+using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
 using Waher.Content.Xml;
@@ -23,10 +25,16 @@ namespace LegalLab.Converters
 		/// <inheritdoc/>
 		public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
 		{
-			if (value is string s && XML.TryParse(s, out DateTime TP))
-				return TP.Date;
-			else
-				return value;
+			if (value is string s)
+			{
+				if (s.TryParseXmlDate(out DateTime TP))
+					return TP.Date;
+
+				if (s.HasTimeZone(culture))
+					return DependencyProperty.UnsetValue;	// WPF would convert it to local time, which can be another day.
+			}
+
+			return value;
 		}
 
 		/// <inheritdoc/>

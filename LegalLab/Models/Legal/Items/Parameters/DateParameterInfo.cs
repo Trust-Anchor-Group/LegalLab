@@ -1,7 +1,7 @@
-﻿using LegalLab.Models.Design;
+﻿using LegalLab.Extensions;
+using LegalLab.Models.Design;
 using System;
 using System.Windows.Controls;
-using Waher.Content.Xml;
 using Waher.Networking.XMPP.Contracts;
 
 namespace LegalLab.Models.Legal.Items.Parameters
@@ -113,7 +113,7 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		{
 			if (string.IsNullOrEmpty(Value))
 				return null;
-			else if (XML.TryParse(Value, out DateTime d) && d.TimeOfDay == TimeSpan.Zero)
+			else if (Value.TryParseXmlDate(out DateTime d) && d.TimeOfDay == TimeSpan.Zero)
 				return d.Date;
 			else
 				throw new ArgumentException("Invalid date value.", nameof(Value));

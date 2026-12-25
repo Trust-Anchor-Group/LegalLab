@@ -1,6 +1,7 @@
 ﻿using LegalLab.Extensions;
 using System;
 using System.Globalization;
+using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
 
@@ -25,6 +26,9 @@ namespace LegalLab.Converters
 		{
 			if (value is string s)
 			{
+				if (s.TryParseTZ(out DateTime Utc) && Utc.Kind == DateTimeKind.Utc)
+					return Utc;
+
 				DateTimeKind Kind;
 
 				if (s.EndsWith("z", StringComparison.CurrentCultureIgnoreCase))
@@ -49,6 +53,9 @@ namespace LegalLab.Converters
 					else if (DateTime.TryParse(s, out TP))
 						return new DateTime(TP.Ticks, Kind);
 				}
+
+				if (((string)value).HasTimeZone(culture))
+					return DependencyProperty.UnsetValue;	// WPF would convert it to local time.
 			}
 
 			return value;

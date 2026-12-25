@@ -15,7 +15,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using Waher.Content;
-using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.Contracts;
@@ -920,8 +919,16 @@ namespace LegalLab.Models.Legal
 					break;
 
 				case DateParameter:
+					if (Value is DateTimeOffset DateWithOffset)
+						Value = DateWithOffset.DateTime;	// The date, as written.
+					else if (s is not null && (s.TryParseDate(out DateTime Date) || s.TryParseXmlDate(out Date)))
+						Value = Date;
+					break;
+
 				case DateTimeParameter:
-					if (s is not null && (DateTime.TryParse(s, out DateTime TP) || XML.TryParse(s, out TP)))
+					if (Value is DateTimeOffset TPO)
+						Value = TPO.UtcDateTime;
+					else if (s is not null && (s.TryParseTZ(out DateTime TP) || s.TryParseXmlTZ(out TP)))
 						Value = TP;
 					break;
 

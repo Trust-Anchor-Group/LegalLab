@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using Waher.Content.Xml;
 
 namespace LegalLab.Extensions
 {
@@ -8,6 +10,8 @@ namespace LegalLab.Extensions
 	/// </summary>
 	public static class SimpleExtensions
 	{
+		private static readonly char[] plusMinusZ = ['+', '-', 'z', 'Z'];
+
 		/// <summary>
 		/// Converts a boolean value to either "Yes" or "No".
 		/// </summary>
@@ -36,6 +40,137 @@ namespace LegalLab.Extensions
 
 				return s;
 			}
+		}
+
+		/// <summary>
+		/// Tries to parse a date and time value entered by the user. If a time zone is specified (Z or an offset), the same point in
+		/// time is returned in UTC. Otherwise, the value is returned as written, without a time zone.
+		/// </summary>
+		/// <param name="s">String representation of value.</param>
+		/// <param name="Value">Parsed value, if successful.</param>
+		/// <returns>If the string could be parsed.</returns>
+		public static bool TryParseTZ(this string s, out DateTime Value)
+		{
+			return TryParse(s, CultureInfo.CurrentCulture, false, out Value);
+		}
+
+		/// <summary>
+		/// Tries to parse a date entered by the user. The date is returned as written, also if a time zone is specified, as it would
+		/// be another day in some time zones.
+		/// </summary>
+		/// <param name="s">String representation of date.</param>
+		/// <param name="Value">Parsed value, if successful. Includes the time of day, if the string contains one.</param>
+		/// <returns>If the string could be parsed.</returns>
+		public static bool TryParseDate(this string s, out DateTime Value)
+		{
+			return TryParse(s, CultureInfo.CurrentCulture, true, out Value);
+		}
+
+		/// <summary>
+		/// Tries to parse the XML representation of a date and time value. If a time zone is specified (Z or an offset), the same
+		/// point in time is returned in UTC. Otherwise, the value is returned as written, without a time zone.
+		/// </summary>
+		/// <param name="s">XML representation of value.</param>
+		/// <param name="Value">Parsed value, if successful.</param>
+		/// <returns>If the string could be parsed.</returns>
+		public static bool TryParseXmlTZ(this string s, out DateTime Value)
+		{
+			return TryParseXml(s, false, out Value);
+		}
+
+		/// <summary>
+		/// Tries to parse the XML representation of a date. The date is returned as written, also if a time zone is specified, as it
+		/// would be another day in some time zones.
+		/// </summary>
+		/// <param name="s">XML representation of date.</param>
+		/// <param name="Value">Parsed value, if successful. Includes the time of day, if the string contains one.</param>
+		/// <returns>If the string could be parsed.</returns>
+		public static bool TryParseXmlDate(this string s, out DateTime Value)
+		{
+			return TryParseXml(s, true, out Value);
+		}
+
+		/// <summary>
+		/// If a string is a date with a time zone (Z or an offset). WPF converts such strings to local time, if a converter returns
+		/// them as they are, and the time zone is lost.
+		/// </summary>
+		/// <param name="s">String representation of value.</param>
+		/// <param name="Culture">Culture</param>
+		/// <returns>If a time zone is specified.</returns>
+		public static bool HasTimeZone(this string s, CultureInfo Culture)
+		{
+			return DateTime.TryParse(s, Culture, DateTimeStyles.RoundtripKind, out DateTime Value) && Value.Kind != DateTimeKind.Unspecified;
+		}
+
+		/// <summary>
+		/// Tries to parse a date and time value. If no time zone is specified, the value is returned as written, without a time zone.
+		/// </summary>
+		/// <param name="s">String representation of value.</param>
+		/// <param name="Culture">Culture</param>
+		/// <param name="AsWritten">If values with a time zone are to be returned as written (true), or in UTC (false).</param>
+		/// <param name="Value">Parsed value, if successful.</param>
+		/// <returns>If the string could be parsed.</returns>
+		private static bool TryParse(string s, CultureInfo Culture, bool AsWritten, out DateTime Value)
+		{
+			if (!DateTime.TryParse(s, Culture, DateTimeStyles.AdjustToUniversal, out Value))
+			{
+				s = SeparateZ(s, Culture);
+
+				if (!DateTime.TryParse(s, Culture, DateTimeStyles.AdjustToUniversal, out Value))
+					return false;
+			}
+
+			if (!AsWritten || Value.Kind != DateTimeKind.Utc)
+				return true;
+
+			bool Result = DateTimeOffset.TryParse(s, Culture, DateTimeStyles.None, out DateTimeOffset WithOffset);
+			Value = WithOffset.DateTime;
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Inserts a space before a Z that comes directly after an AM/PM designator, as in the strings created by
+		/// <see cref="ToStringTZ(DateTime)"/>. .NET does not recognize the Z otherwise.
+		/// </summary>
+		/// <param name="s">String representation of value.</param>
+		/// <param name="Culture">Culture</param>
+		/// <returns>String that .NET can parse.</returns>
+		private static string SeparateZ(string s, CultureInfo Culture)
+		{
+			foreach (string Designator in new string[] { Culture.DateTimeFormat.AMDesignator, Culture.DateTimeFormat.PMDesignator })
+			{
+				if (!string.IsNullOrEmpty(Designator) && s.EndsWith(Designator + "Z", StringComparison.CurrentCultureIgnoreCase))
+					return s[..^1] + " Z";
+			}
+
+			return s;
+		}
+
+		/// <summary>
+		/// Tries to parse the XML representation of a date and time value. Only values without a time zone are parsed by
+		/// <see cref="XML.TryParse(string, out DateTime)"/>, as it does not recognize all offsets. Values with a time zone must start
+		/// with a date in XML format, but the rest does not have to follow the format exactly.
+		/// </summary>
+		/// <param name="s">XML representation of value.</param>
+		/// <param name="AsWritten">If values with a time zone are to be returned as written (true), or in UTC (false).</param>
+		/// <param name="Value">Parsed value, if successful.</param>
+		/// <returns>If the string could be parsed.</returns>
+		private static bool TryParseXml(string s, bool AsWritten, out DateTime Value)
+		{
+			if (s.IndexOfAny(plusMinusZ, Math.Min(s.Length, 10)) < 0 && XML.TryParse(s, out Value))
+				return true;	// No time zone after the date.
+
+			Value = DateTime.MinValue;
+			s = s.TrimStart();
+
+			if (s.Length <= 10 || !DateTime.TryParseExact(s[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+				return false;
+
+			if (s[10] == 'T')
+				s = s[..10] + " " + s[11..];	// After a T, .NET only recognizes hours with two digits.
+
+			return s.HasTimeZone(CultureInfo.InvariantCulture) && TryParse(s, CultureInfo.InvariantCulture, AsWritten, out Value);
 		}
 
 		/// <summary>

@@ -2309,7 +2309,7 @@ namespace LegalLab.Models.Design
 								break;
 
 							case ParameterType.Date:
-								if ((P.Value.Values?.Count ?? 0) > 0 && DateTime.TryParse(P.Value.Values[0], out DateTime TP))
+								if ((P.Value.Values?.Count ?? 0) > 0 && P.Value.Values[0].TryParseDate(out DateTime TP))
 									await this.ExecuteAddDateParameter(P.Value.Name, TP, defaultParameterDescription);
 								else
 									await this.ExecuteAddDateParameter(P.Value.Name, null, defaultParameterDescription);

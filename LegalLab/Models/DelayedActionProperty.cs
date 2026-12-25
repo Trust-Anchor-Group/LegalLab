@@ -45,10 +45,7 @@ namespace LegalLab.Models
 			get => this.@value;
 			set
 			{
-				if (this.@value is null && value is null)
-					return;
-
-				if (this.@value?.Equals(value) ?? false)
+				if (this.IsCurrentValue(value))
 					return;
 
 				this.@value = value;
