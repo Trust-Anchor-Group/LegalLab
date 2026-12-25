@@ -26,6 +26,13 @@ namespace LegalLab.Converters
 		{
 			if (value is string s)
 			{
+				int i = s.IndexOf(',');
+				DateTime TP = default;
+				bool DateFirst = i >= 0 && DateTime.TryParse(s[..i].Trim(), out TP) && TP.TimeOfDay == TimeSpan.Zero;
+
+				if (DateFirst)
+					s = s[..i] + ", " + s[(i + 1)..].Trim();	// Without the space, .NET can read the comma as a decimal separator.
+
 				if (s.TryParseTZ(out DateTime Utc) && Utc.Kind == DateTimeKind.Utc)
 					return Utc;
 
@@ -39,20 +46,10 @@ namespace LegalLab.Converters
 				else
 					Kind = DateTimeKind.Local;
 
-				int i = s.IndexOf(',');
-				if (i < 0)
-				{
-					if (DateTime.TryParse(s.Trim(), out DateTime TP))
-						return new DateTime(TP.Ticks, Kind);
-				}
-				else
-				{
-					if (DateTime.TryParse(s[..i].Trim(), out DateTime TP) &&
-						TimeSpan.TryParse(s[(i + 1)..].Trim(), out TimeSpan TS))
-						return new DateTime((TP + TS).Ticks, Kind);
-					else if (DateTime.TryParse(s, out TP))
-						return new DateTime(TP.Ticks, Kind);
-				}
+				if (DateFirst && s[(i + 1)..].Trim().TryParseTime(out TimeSpan TS))
+					return new DateTime((TP + TS).Ticks, Kind);
+				else if (DateTime.TryParse(s, out TP) && TP.Kind == DateTimeKind.Unspecified)	// Otherwise, there are two time zones.
+					return new DateTime(TP.Ticks, Kind);
 
 				if (((string)value).HasTimeZone(culture))
 					return DependencyProperty.UnsetValue;	// WPF would convert it to local time.

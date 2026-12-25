@@ -933,7 +933,7 @@ namespace LegalLab.Models.Legal
 					break;
 
 				case TimeParameter:
-					if (s is not null && TimeSpan.TryParse(s, out TimeSpan TS))
+					if (s is not null && s.TryParseTime(out TimeSpan TS))
 						Value = TS;
 					break;
 

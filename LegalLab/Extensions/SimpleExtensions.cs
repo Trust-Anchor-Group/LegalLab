@@ -92,6 +92,21 @@ namespace LegalLab.Extensions
 		}
 
 		/// <summary>
+		/// Tries to parse a time of day entered by the user. A number without colons is an hour. .NET reads such numbers, and hours
+		/// above 23, as a number of days.
+		/// </summary>
+		/// <param name="s">String representation of time.</param>
+		/// <param name="Value">Parsed value, if successful.</param>
+		/// <returns>If the string is a time of day.</returns>
+		public static bool TryParseTime(this string s, out TimeSpan Value)
+		{
+			if (int.TryParse(s, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out int Hour))
+				s = Hour + ":00";
+
+			return TimeSpan.TryParse(s, out Value) && Value >= TimeSpan.Zero && Value.Days == 0;
+		}
+
+		/// <summary>
 		/// If a string is a date with a time zone (Z or an offset). WPF converts such strings to local time, if a converter returns
 		/// them as they are, and the time zone is lost.
 		/// </summary>

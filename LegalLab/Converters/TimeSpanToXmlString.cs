@@ -1,5 +1,7 @@
-﻿using System;
+﻿using LegalLab.Extensions;
+using System;
 using System.Globalization;
+using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
 
@@ -19,10 +21,12 @@ namespace LegalLab.Converters
 		/// <inheritdoc/>
 		public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
 		{
-			if (value is string s && TimeSpan.TryParse(s, out TimeSpan TS) && TS >= TimeSpan.Zero && TS.TotalDays == 0)
+			if (value is not string s || string.IsNullOrEmpty(s))
+				return value;
+			else if (s.TryParseTime(out TimeSpan TS))
 				return TS;
 			else
-				return value;
+				return DependencyProperty.UnsetValue;	// WPF would also accept days and negative times.
 		}
 
 		/// <inheritdoc/>

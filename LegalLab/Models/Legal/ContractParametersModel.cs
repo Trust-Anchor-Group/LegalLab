@@ -429,7 +429,7 @@ namespace LegalLab.Models.Legal
 					}
 					else if (ParameterInfo.Parameter is DateTimeParameter && TextBox.Text.TryParseTZ(out TP))
 						ParameterInfo.Value = TP;
-					else if (ParameterInfo.Parameter is TimeParameter && TimeSpan.TryParse(TextBox.Text, out TimeSpan TS))
+					else if (ParameterInfo.Parameter is TimeParameter && TextBox.Text.TryParseTime(out TimeSpan TS))
 						ParameterInfo.Value = TS;
 					else if (ParameterInfo.Parameter is DurationParameter && Waher.Content.Duration.TryParse(TextBox.Text, out Waher.Content.Duration Dr))
 						ParameterInfo.Value = Dr;

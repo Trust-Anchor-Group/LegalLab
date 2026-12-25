@@ -1,4 +1,5 @@
-﻿using LegalLab.Models.Design;
+﻿using LegalLab.Extensions;
+using LegalLab.Models.Design;
 using System;
 using System.Windows.Controls;
 using Waher.Networking.XMPP.Contracts;
@@ -112,7 +113,7 @@ namespace LegalLab.Models.Legal.Items.Parameters
 		{
 			if (string.IsNullOrEmpty(Value))
 				return null;
-			else if (TimeSpan.TryParse(Value, out TimeSpan TS))
+			else if (Value.TryParseTime(out TimeSpan TS))
 				return TS;
 			else
 				throw new ArgumentException("Invalid time value.", nameof(Value));
