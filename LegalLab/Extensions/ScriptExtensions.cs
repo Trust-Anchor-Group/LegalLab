@@ -5,6 +5,8 @@ using Waher.Script.Content.Functions.Encoding;
 using Waher.Script.Data.Functions;
 using Waher.Script.Fractals;
 using Waher.Script.Functions.Runtime;
+using Waher.Script.Functions.Strings;
+using Waher.Script.Functions.Vectors;
 using Waher.Script.Model;
 using Waher.Script.Networking.Functions;
 using Waher.Script.Operators;
@@ -78,11 +80,17 @@ namespace LegalLab.Extensions
 				if ((Node is NamedMember && !AllowNamedMembers) ||
 					(Node is NamedMemberAssignment && !AllowNamedMembers) ||
 					(Node is LambdaDefinition && !AllowCustomFunctions) ||
+					(Node is NamedFunctionCall && !AllowCustomFunctions) ||
 					Node is NamedMethodCall ||
 					Node is DynamicFunctionCall ||
 					Node is DynamicMember ||
 					Node is Create ||
 					Node is Destroy ||
+					Node is Methods ||
+					Node is Evaluate ||      // Text is parsed as script when evaluated, and cannot be checked here.
+					Node is Parse ||
+					Node is ImplicitPrint ||
+					Node is Sort ||          // Can call functions given by name.
 					(Node is Error && !AllowError))
 				{
 					Prohibited2 = Node;

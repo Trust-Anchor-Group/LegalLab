@@ -340,7 +340,12 @@ namespace LegalLab.Models.Tokens
 				{
 					try
 					{
-						object Obj = await NoteCommand.ParsedNoteContextScript.EvaluateAsync(v);
+						Waher.Script.Expression Exp = NoteCommand.ParsedNoteContextScript;
+
+						if (!Exp.CheckExpressionSafe(out ScriptNode Prohibited))
+							throw new Exception("Command hidden. Unsafe portion of script: " + Prohibited.SubExpression);
+
+						object Obj = await Exp.EvaluateAsync(v);
 						if (Obj is not bool b || !b)
 							continue;
 					}
