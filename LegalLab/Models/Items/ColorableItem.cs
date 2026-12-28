@@ -11,6 +11,11 @@ namespace LegalLab.Models.Items
 	public abstract class ColorableItem(Brush Foreground, Brush Background)
 		: SelectableItem
 	{
+		/// <summary>
+		/// Background brush of errors. Yellow text needs this red or a darker one, but darker ones look like exceptions.
+		/// </summary>
+		public static readonly Brush ErrorBackground = CreateFrozenBrush(228, 0, 0);
+
 		private readonly Brush foreground = Foreground;
 		private readonly Brush background = Background;
 
@@ -23,5 +28,12 @@ namespace LegalLab.Models.Items
 		/// Background brush
 		/// </summary>
 		public Brush Background => this.background;
+
+		private static SolidColorBrush CreateFrozenBrush(byte R, byte G, byte B)
+		{
+			SolidColorBrush Result = new(Color.FromRgb(R, G, B));
+			Result.Freeze();
+			return Result;
+		}
 	}
 }

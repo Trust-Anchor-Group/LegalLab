@@ -105,7 +105,7 @@ namespace LegalLab.Models.Events
 				EventType.Informational => Brushes.White,
 				EventType.Notice => Brushes.LightYellow,
 				EventType.Warning => Brushes.Yellow,
-				EventType.Error => Brushes.Red,
+				EventType.Error => ErrorBackground,
 				EventType.Critical => Brushes.DarkRed,
 				EventType.Alert => Brushes.Purple,
 				EventType.Emergency => Brushes.Black,

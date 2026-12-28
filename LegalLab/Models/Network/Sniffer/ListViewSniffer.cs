@@ -104,7 +104,7 @@ namespace LegalLab.Models.Network.Sniffer
 		public override Task Process(SnifferError Event, CancellationToken Cancel)
 		{
 			this.Add(new SniffItem(Event.Timestamp, SniffItemType.Error, 
-				Event.Text, null, Brushes.White, Brushes.Red, this));
+				Event.Text, null, Brushes.White, ColorableItem.ErrorBackground, this));
 
 			return Task.CompletedTask;
 		}
