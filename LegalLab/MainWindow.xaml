@@ -15,6 +15,9 @@
             <TabItem Header="Network ID">
                 <tabs:NetworkTab x:Name="NetworkTab"/>
             </TabItem>
+            <TabItem Header="{Binding ElementName=RosterTab, Path=DataContext.TabHeader, FallbackValue=Roster}">
+                <tabs:RosterTab x:Name="RosterTab"/>
+            </TabItem>
             <TabItem Header="Legal ID">
                 <tabs:LegalIdTab x:Name="LegalIdTab"/>
             </TabItem>

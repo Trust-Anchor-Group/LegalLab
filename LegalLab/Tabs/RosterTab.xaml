@@ -1,0 +1,71 @@
+﻿<UserControl x:Class="LegalLab.Tabs.RosterTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:conv="clr-namespace:LegalLab.Converters"
+             mc:Ignorable="d" 
+             d:DesignHeight="450" d:DesignWidth="800">
+    <DockPanel LastChildFill="True" Background="#FFE5E5E5" IsEnabled="{Binding Connected, FallbackValue=False}">
+        <ScrollViewer DockPanel.Dock="Left" VerticalScrollBarVisibility="Auto">
+            <StackPanel Orientation="Vertical" Width="250" Margin="10">
+                <Label Padding="0">Subscribe to (account@domain):</Label>
+                <TextBox Text="{Binding NewJid, UpdateSourceTrigger=PropertyChanged}"/>
+                <Label Padding="0,10,0,0">Name (optional):</Label>
+                <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"/>
+                <Button Margin="10,10,10,0" Command="{Binding SubscribeNew}">Send Subscription Request</Button>
+                <StackPanel Visibility="{Binding SelectedContact, Converter={conv:VisibleIfNotNull}, FallbackValue=Collapsed}">
+                    <Frame Height="1" BorderThickness="1" BorderBrush="Black" Margin="20"/>
+                    <Label Padding="0">Selected contact:</Label>
+                    <TextBox Text="{Binding SelectedContact.BareJid, Mode=OneWay}" IsReadOnly="True"/>
+                    <Label Padding="0,10,0,0">Name:</Label>
+                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"/>
+                    <Label Padding="0,10,0,0">Groups (separate with commas):</Label>
+                    <TextBox Text="{Binding EditGroups, UpdateSourceTrigger=PropertyChanged}"/>
+                    <Button Margin="10,10,10,0" Command="{Binding SaveContact}">Save Name and Groups</Button>
+                    <Button Margin="10,20,10,0" Command="{Binding Subscribe}" ToolTip="Ask to see when this contact is online.">Subscribe</Button>
+                    <Button Margin="10,10,10,0" Command="{Binding Unsubscribe}" ToolTip="Stop seeing when this contact is online, or cancel a sent request.">Unsubscribe</Button>
+                    <Button Margin="10,10,10,0" Command="{Binding Revoke}" ToolTip="Stop this contact from seeing when you are online.">Revoke Their Subscription</Button>
+                    <Button Margin="10,10,10,0" Command="{Binding RemoveContact}">Remove Contact...</Button>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <DockPanel DockPanel.Dock="Top" Visibility="{Binding HasRequests, Converter={conv:BooleanToVisibility}, FallbackValue=Collapsed}">
+            <Label DockPanel.Dock="Top" FontWeight="Bold">Subscription requests</Label>
+            <ListView ItemsSource="{Binding Requests}" MaxHeight="180" Margin="0,0,0,10">
+                <ListView.View>
+                    <GridView>
+                        <GridViewColumn Header="From" Width="300" DisplayMemberBinding="{Binding BareJid}"/>
+                        <GridViewColumn Header="Nickname" Width="180" DisplayMemberBinding="{Binding NickName}"/>
+                        <GridViewColumn Header="Received" Width="130" DisplayMemberBinding="{Binding Received, Converter={conv:DateTimeToString}}"/>
+                        <GridViewColumn Header="Response" Width="290">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Padding="8,1" Margin="0,0,5,0" Command="{Binding Accept}" ToolTip="Let this contact see when you are online.">Accept</Button>
+                                        <Button Padding="8,1" Margin="0,0,5,0" Command="{Binding AcceptAndSubscribe}" ToolTip="Accept, and ask to see when this contact is online.">Accept &amp; Subscribe</Button>
+                                        <Button Padding="8,1" Command="{Binding Decline}">Decline</Button>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+        </DockPanel>
+        <Label DockPanel.Dock="Top" FontWeight="Bold">Contacts</Label>
+        <ListView HorizontalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Visible" SelectionMode="Single"
+                  ItemsSource="{Binding Contacts}" SelectedItem="{Binding SelectedContact, Mode=TwoWay}">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="Address" Width="300" DisplayMemberBinding="{Binding BareJid}"/>
+                    <GridViewColumn Header="Name" Width="180" DisplayMemberBinding="{Binding Name}"/>
+                    <GridViewColumn Header="Subscription" Width="170" DisplayMemberBinding="{Binding Subscription}"/>
+                    <GridViewColumn Header="Presence" Width="100" DisplayMemberBinding="{Binding Presence}"/>
+                    <GridViewColumn Header="Status" Width="150" DisplayMemberBinding="{Binding Status}"/>
+                    <GridViewColumn Header="Groups" Width="150" DisplayMemberBinding="{Binding Groups}"/>
+                </GridView>
+            </ListView.View>
+        </ListView>
+    </DockPanel>
+</UserControl>

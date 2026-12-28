@@ -3,6 +3,7 @@ using LegalLab.Extensions;
 using LegalLab.Models.Items;
 using LegalLab.Models.Legal;
 using LegalLab.Models.Network.Sniffer;
+using LegalLab.Models.Roster;
 using LegalLab.Models.Tokens;
 using LegalLab.Models.Wallet;
 using LegalLab.Tabs;
@@ -71,6 +72,7 @@ namespace LegalLab.Models.Network
 		private ItemFeed<SniffItem> snifferItems;
 		private SemaphoreSlim startingModels = null;
 		private XmppClient client;
+		private RosterModel rosterModel;
 		private LegalModel legalModel;
 		private WalletModel walletModel;
 		private TokensModel tokensModel;
@@ -456,6 +458,11 @@ namespace LegalLab.Models.Network
 		}
 
 		/// <summary>
+		/// Roster model
+		/// </summary>
+		public RosterModel Roster => this.rosterModel;
+
+		/// <summary>
 		/// Legal ID model
 		/// </summary>
 		public LegalModel Legal => this.legalModel;
@@ -671,11 +678,17 @@ namespace LegalLab.Models.Network
 				Client.AllowScramSHA1 = false;
 			}
 
+			// Created before connecting, so that no subscription requests or roster changes are missed.
+
+			RosterModel RosterModel = new(Client);
+			await RosterModel.Start();
+
 			Client.OnStateChanged += this.Client_OnStateChanged;
 			Client.OnConnectionError += this.Client_OnConnectionError;
 			Client.OnChatMessage += this.Client_OnChatMessage;
 
 			this.startingModels = new SemaphoreSlim(1);
+			this.rosterModel = RosterModel;
 			this.client = Client;
 
 			if (Nr != this.connectionNr)
@@ -690,8 +703,13 @@ namespace LegalLab.Models.Network
 		internal async Task DisposeClient()
 		{
 			XmppClient Client = this.client;
+			RosterModel RosterModel = this.rosterModel;
+
 			this.client = null;		// Events raised by the client are ignored from now on.
+			this.rosterModel = null;
 			this.UpdateActive();
+
+			RosterModel?.Dispose();
 
 			if (Client is not null)
 				await Client.DisposeAsync();
