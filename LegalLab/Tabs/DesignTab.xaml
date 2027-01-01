@@ -286,86 +286,100 @@
 				<Label>Following are the editable parameters defined in the contract:</Label>
 				<design:NonScrollingDataGrid Rows="{Binding Parameters}" Width="Auto" HorizontalAlignment="Left" 
 											 AutoGenerateColumns="False" GridLinesVisibility="None">
+					<DataGrid.Resources>
+						<!-- Rows show the protection level. Controls have the color of their row, unless they contain errors. -->
+						<Style x:Key="RowColor" TargetType="Control">
+							<Setter Property="Background" Value="{Binding Background, RelativeSource={RelativeSource AncestorType=DataGridRow}}"/>
+						</Style>
+						<Style TargetType="TextBox" BasedOn="{StaticResource RowColor}"/>
+						<Style TargetType="CheckBox" BasedOn="{StaticResource RowColor}"/>
+						<Style x:Key="EditedText" TargetType="TextBox" BasedOn="{StaticResource RowColor}">
+							<Setter Property="BorderThickness" Value="0"/>
+							<Setter Property="Padding" Value="0"/>
+						</Style>
+					</DataGrid.Resources>
+					<DataGrid.RowStyle>
+						<Style TargetType="DataGridRow">
+							<Setter Property="Background" Value="{Binding Protection, Converter={conv:ProtectionLevelToBrush}, TargetNullValue={x:Static SystemColors.WindowBrush}}"/>
+						</Style>
+					</DataGrid.RowStyle>
 					<DataGrid.Columns>
-						<DataGridTextColumn Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Header="Parameter"/>
+						<DataGridTextColumn Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Header="Parameter" EditingElementStyle="{StaticResource EditedText}"/>
 						<DataGridTemplateColumn Header="Value">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding Control}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding Control}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="Description">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding Description}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding Description}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 							<DataGridTemplateColumn.CellEditingTemplate>
 								<DataTemplate>
-									<TextBox Text="{Binding DescriptionAsMarkdown, UpdateSourceTrigger=PropertyChanged}" 
-											 Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<TextBox Text="{Binding DescriptionAsMarkdown, UpdateSourceTrigger=PropertyChanged}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellEditingTemplate>
 						</DataGridTemplateColumn>
-						<DataGridTextColumn Binding="{Binding Guide}" Header="Guide"/>
+						<DataGridTextColumn Binding="{Binding Guide}" Header="Guide" EditingElementStyle="{StaticResource EditedText}"/>
 						<DataGridTemplateColumn Header="Protection">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ComboBox SelectedItem="{Binding Protection, Converter={conv:ProtectionLevelToString}, UpdateSourceTrigger=PropertyChanged}"
-											  ItemsSource="{Binding ProtectionLevels}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<design:ColoredComboBox SelectedItem="{Binding Protection, Converter={conv:ProtectionLevelToString}, UpdateSourceTrigger=PropertyChanged}"
+															 ItemsSource="{Binding ProtectionLevels}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
-						<DataGridTextColumn Binding="{Binding Expression, UpdateSourceTrigger=PropertyChanged}" Header="Expression"/>
+						<DataGridTextColumn Binding="{Binding Expression, UpdateSourceTrigger=PropertyChanged}" Header="Expression" EditingElementStyle="{StaticResource EditedText}"/>
 						<DataGridTemplateColumn Header="Min">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding MinControl}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding MinControl}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="(incl)">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding MinIncludedControl}" HorizontalAlignment="Center" VerticalAlignment="Center" 
-													Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding MinIncludedControl}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="Max">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding MaxControl}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding MaxControl}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="(incl)">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding MaxIncludedControl}" HorizontalAlignment="Center" VerticalAlignment="Center" 
-													Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding MaxIncludedControl}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="Min Len">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding MinLengthControl}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding MinLengthControl}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="Max Len">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding MaxLengthControl}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding MaxLengthControl}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>
 						<DataGridTemplateColumn Header="RegEx">
 							<DataGridTemplateColumn.CellTemplate>
 								<DataTemplate>
-									<ContentControl Content="{Binding RegExControl}" Background="{Binding Protection, Converter={conv:ProtectionLevelToBrush}}"/>
+									<ContentControl Content="{Binding RegExControl}"/>
 								</DataTemplate>
 							</DataGridTemplateColumn.CellTemplate>
 						</DataGridTemplateColumn>

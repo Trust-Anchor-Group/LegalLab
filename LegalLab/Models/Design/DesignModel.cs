@@ -1395,7 +1395,7 @@ namespace LegalLab.Models.Design
 			try
 			{
 				Set(ParameterInfo, TextBox.Text);
-				TextBox.Background = ParameterInfo.Protection.DefaultBrush();
+				TextBox.ClearValue(Control.BackgroundProperty);	// Shows the protection level, as the row does.
 			}
 			catch (Exception)
 			{
