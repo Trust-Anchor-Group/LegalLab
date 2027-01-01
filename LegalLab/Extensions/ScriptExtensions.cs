@@ -1,18 +1,11 @@
-﻿using System.Reflection;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Waher.Networking.XMPP.Contracts;
 using Waher.Script;
-using Waher.Script.Content;
-using Waher.Script.Content.Functions.Encoding;
-using Waher.Script.Data.Functions;
-using Waher.Script.Fractals;
-using Waher.Script.Functions.Runtime;
-using Waher.Script.Functions.Strings;
-using Waher.Script.Functions.Vectors;
 using Waher.Script.Model;
-using Waher.Script.Networking.Functions;
-using Waher.Script.Operators;
-using Waher.Script.Operators.Assignments;
-using Waher.Script.Operators.Membership;
-using Waher.Script.Persistence.SQL;
+using Waher.Script.Operators.Vectors;
+using Waher.Script.Xml.Model;
 
 namespace LegalLab.Extensions
 {
@@ -21,88 +14,63 @@ namespace LegalLab.Extensions
 	/// </summary>
 	public static class ScriptExtensions
 	{
-		private readonly static Assembly scriptContent = typeof(GraphEncoder).Assembly;
-		private readonly static Assembly[] prohibitedAssemblies =
-		[
-			scriptContent,						// Waher.Script.Content
-			typeof(FractalGraph).Assembly,		// Waher.Script.Fractals
-			typeof(WhoIs).Assembly,				// Waher.Script.Networking
-			typeof(Select).Assembly,			// Waher.Script.Persistence
-			typeof(ConnectMsSql).Assembly		// Waher.Script.Data
-		];
-
 		/// <summary>
-		/// Checks if an expression is safe to execute (if it comes from an external source).
+		/// Evaluates the script of a note command, which generates the note. The script is written by the creator of the token, and is
+		/// only evaluated if it is permitted by <see cref="ExternalScript"/>. It can also contain XML, as notes can consist of XML.
 		/// </summary>
-		/// <param name="Expression">Parsed expression.</param>
-		/// <param name="Prohibited">Element that is prohibited.</param>
-		/// <returns>If the expression is safe to execute.</returns>
-		public static bool CheckExpressionSafe(this Expression Expression, out ScriptNode Prohibited)
+		/// <param name="Script">Parsed script.</param>
+		/// <param name="Variables">Variables available to the script.</param>
+		/// <returns>Generated note.</returns>
+		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
+		public static async Task<object> EvaluateNoteScriptAsync(this Expression Script, Variables Variables)
 		{
-			return CheckExpressionSafe(Expression, false, false, false, out Prohibited);
+			if (Script.Depth > Expression.MaxNestingDepth)
+				throw new UnauthorizedAccessException("Script not permitted: Nested too deeply.");
+
+			// ExternalScript does not permit XML, as contracts do not need it. XML in script only creates an XML document from its
+			// contents. A copy of the script is therefore checked, in which XML has been replaced by the script it contains.
+
+			Expression Copy = new(Script.Script);
+			Copy.ForAll(ReplaceXml, null, SearchMethod.DepthFirst);
+
+			await ExternalScript.CheckLayoutScript(Copy, Variables);
+			Script.NestedScriptCheck = Copy.NestedScriptCheck;
+
+			return await Script.EvaluateAsync(Variables);
 		}
 
 		/// <summary>
-		/// Checks if an expression is safe to execute (if it comes from an external source).
+		/// Replaces XML with a vector, containing the script in its attributes and values.
 		/// </summary>
-		/// <param name="Expression">Parsed expression.</param>
-		/// <param name="AllowNamedMembers">If named members are allowed.</param>
-		/// <param name="AllowError">If error funcion is allowed.</param>
-		/// <param name="AllowCustomFunctions">If custom functions are allowed.</param>
-		/// <param name="Prohibited">Element that is prohibited.</param>
-		/// <returns>If the expression is safe to execute.</returns>
-		public static bool CheckExpressionSafe(this Expression Expression, bool AllowNamedMembers, bool AllowError,
-			bool AllowCustomFunctions, out ScriptNode Prohibited)
+		/// <param name="Node">Script node.</param>
+		/// <param name="NewNode">Node to replace <paramref name="Node"/> with, or null if it is kept.</param>
+		/// <param name="State">State object.</param>
+		/// <returns>If the search should continue.</returns>
+		private static bool ReplaceXml(ScriptNode Node, out ScriptNode NewNode, object State)
 		{
-			ScriptNode Prohibited2 = null;
-			bool Safe = Expression.ForAll((ScriptNode Node, out ScriptNode NewNode, object State) =>
+			NewNode = null;
+
+			if (Node is XmlScriptDocument)
 			{
-				NewNode = null;
+				List<ScriptNode> Contents = [];
 
-				Assembly Assembly = Node.GetType().Assembly;
-
-				foreach (Assembly A in prohibitedAssemblies)
+				bool AddContents(ScriptNode Child, out ScriptNode NewChild, object State2)
 				{
-					if (A.FullName == Assembly.FullName)
-					{
-						if (A == scriptContent &&
-							(Node is Waher.Script.Content.Functions.Duration ||
-							Node.GetType().Namespace == typeof(Utf8Encode).Namespace))
-						{
-							return true;
-						}
+					NewChild = null;
 
-						Prohibited2 = Node;
-						return false;
-					}
+					if (Child is not XmlScriptNode && Child.Parent is XmlScriptNode)
+						Contents.Add(Child);
+
+					return true;
 				}
 
-				if ((Node is NamedMember && !AllowNamedMembers) ||
-					(Node is NamedMemberAssignment && !AllowNamedMembers) ||
-					(Node is LambdaDefinition && !AllowCustomFunctions) ||
-					(Node is NamedFunctionCall && !AllowCustomFunctions) ||
-					Node is NamedMethodCall ||
-					Node is DynamicFunctionCall ||
-					Node is DynamicMember ||
-					Node is Create ||
-					Node is Destroy ||
-					Node is Methods ||
-					Node is Evaluate ||      // Text is parsed as script when evaluated, and cannot be checked here.
-					Node is Parse ||
-					Node is ImplicitPrint ||
-					Node is Sort ||          // Can call functions given by name.
-					(Node is Error && !AllowError))
-				{
-					Prohibited2 = Node;
-					return false;
-				}
+				// If not all XML has been searched, it is kept, and the script is not permitted.
 
-				return true;
+				if (Node.ForAllChildNodes(AddContents, null, SearchMethod.TreeOrder))
+					NewNode = new VectorDefinition([.. Contents], Node.Start, Node.Length, Node.Expression);
+			}
 
-			}, null, SearchMethod.TreeOrder);
-
-			Prohibited = Prohibited2;
-			return Safe;
+			return true;
 		}
 	}
 }

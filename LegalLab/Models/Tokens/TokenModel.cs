@@ -23,7 +23,6 @@ using Waher.Content.Markdown.Wpf;
 using Waher.Events;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Script;
-using Waher.Script.Model;
 
 namespace LegalLab.Models.Tokens
 {
@@ -340,18 +339,13 @@ namespace LegalLab.Models.Tokens
 				{
 					try
 					{
-						Waher.Script.Expression Exp = NoteCommand.ParsedNoteContextScript;
-
-						if (!Exp.CheckExpressionSafe(out ScriptNode Prohibited))
-							throw new Exception("Command hidden. Unsafe portion of script: " + Prohibited.SubExpression);
-
-						object Obj = await Exp.EvaluateAsync(v);
+						object Obj = await ExternalScript.EvaluateAsync(NoteCommand.ParsedNoteContextScript, v);
 						if (Obj is not bool b || !b)
 							continue;
 					}
 					catch (Exception ex)
 					{
-						Log.Exception(ex);
+						Log.Exception(ex, NoteCommand.Id);
 						continue;
 					}
 				}
@@ -593,14 +587,11 @@ namespace LegalLab.Models.Tokens
 							throw new Exception("Missing note script.")
 							: new Waher.Script.Expression(Command.NoteGenerationScript));
 
-						if (!Exp.CheckExpressionSafe(out ScriptNode Prohibited))
-							throw new Exception("Command blocked. Unsafe portion of script: " + Prohibited.SubExpression);
-
 						Task _ = Task.Run(async () =>
 						{
 							try
 							{
-								object Obj = await Exp.EvaluateAsync(NoteParameters);
+								object Obj = await Exp.EvaluateNoteScriptAsync(NoteParameters);
 
 								if (Obj is string s)
 									await this.client.AddTextNoteAsync(this.TokenId, s, Command.Personal);
